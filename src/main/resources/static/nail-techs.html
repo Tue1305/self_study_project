@@ -37,6 +37,126 @@
         .btn-outline-pink:hover { background-color: var(--bs-primary-pink); color: #fff; }
         .btn-pink { background-color: var(--bs-primary-pink); border-color: var(--bs-primary-pink); color: #fff; }
         .btn-pink:hover { filter: brightness(0.9); color: #fff; }
+
+        .staff-table td {
+            overflow-wrap: anywhere;
+        }
+        .staff-action-label {
+            display: none;
+        }
+
+        @media (max-width: 767.98px) {
+            header.navbar {
+                padding-left: 0.9rem !important;
+                padding-right: 0.9rem !important;
+            }
+            main.container {
+                margin-top: 1.25rem !important;
+                margin-bottom: 1.5rem !important;
+            }
+            .staff-card-wrapper {
+                background: transparent !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+            }
+            .staff-card-wrapper .table-responsive {
+                overflow-x: visible !important;
+            }
+            .staff-table thead {
+                display: none;
+            }
+            .staff-table,
+            .staff-table tbody,
+            .staff-table tr,
+            .staff-table td {
+                display: block;
+                width: 100%;
+            }
+            .staff-table tr {
+                border: 1px solid #e5e7eb;
+                border-radius: 14px;
+                padding: 12px 14px;
+                margin-bottom: 12px;
+                background: #ffffff;
+                box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+            }
+            .staff-table tr.staff-empty-row {
+                padding: 18px 14px;
+                text-align: center;
+            }
+            .staff-table tr.staff-empty-row td {
+                display: block;
+                text-align: center;
+                border: 0;
+                padding: 0;
+            }
+            .staff-table tr.staff-empty-row td::before {
+                display: none;
+            }
+            .staff-table td.staff-index-cell {
+                display: none;
+            }
+            .staff-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                padding: 7px 0;
+                border: 0;
+                border-bottom: 1px dashed #eef0f2;
+                text-align: right;
+            }
+            .staff-table td.staff-name-cell {
+                padding-top: 0;
+                padding-bottom: 10px;
+                border-bottom: 1px solid #f1f3f5;
+                font-size: 1rem;
+                text-align: left;
+                justify-content: space-between;
+            }
+            .staff-table td.staff-name-cell::before {
+                display: none;
+            }
+            .staff-table td.staff-specialty-cell .d-flex {
+                justify-content: flex-end;
+            }
+            .staff-table td:last-child {
+                border-bottom: 0;
+                padding-top: 10px;
+                padding-bottom: 0;
+                justify-content: flex-end;
+            }
+            .staff-table td::before {
+                content: attr(data-label);
+                font-weight: 600;
+                font-size: 0.78rem;
+                color: #6c757d;
+                text-align: left;
+                flex-shrink: 0;
+            }
+            .staff-table td:last-child::before {
+                display: none;
+            }
+            .staff-actions-group {
+                display: flex;
+                gap: 6px;
+                width: 100%;
+            }
+            .staff-actions-group .btn {
+                flex: 1 1 0;
+                margin: 0 !important;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                padding: 6px 8px;
+                font-size: 0.78rem;
+                font-weight: 600;
+            }
+            .staff-action-label {
+                display: inline;
+            }
+        }
     </style>
 </head>
 <body class="bg-light d-flex flex-column min-vh-100">
@@ -90,19 +210,19 @@
 
 <!-- Main Container -->
 <main class="container my-5 flex-grow-1">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <h2 class="h3 fw-bold text-dark mb-0">
             <i class="bi bi-people-fill text-pink me-2"></i><span id="staffHeading">Manage Nail Technicians</span>
         </h2>
-        <button class="btn btn-pink btn-sm fw-semibold" onclick="openAddModal()">
+        <button class="btn btn-pink btn-sm fw-semibold rounded-pill px-3 py-2 shadow-sm" onclick="openAddModal()">
             <i class="bi bi-plus-lg me-1"></i> Add Nail Tech
         </button>
     </div>
 
     <!-- Nail Tech Table Card -->
-    <div class="card border-0 shadow-sm rounded-4 p-4">
+    <div class="card border-0 shadow-sm rounded-4 p-4 staff-card-wrapper">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0 staff-table">
                 <thead class="table-light">
                 <tr>
                     <th>#</th>
@@ -529,7 +649,7 @@
             tbody.innerHTML = '';
 
             if (techs.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">No nail technicians found for ${activeTenant === 'luxe' ? 'Luxe' : "Jenny's"}. Click "Add Nail Tech" above to add staff.</td></tr>`;
+                tbody.innerHTML = `<tr class="staff-empty-row"><td colspan="7" class="text-center text-muted py-4">No nail technicians found for ${activeTenant === 'luxe' ? 'Luxe' : "Jenny's"}. Click "Add Nail Tech" above to add staff.</td></tr>`;
                 return;
             }
 
@@ -548,33 +668,38 @@
 
                 tbody.innerHTML += `
                     <tr>
-                        <td>#${index + 1}</td>
-                        <td class="fw-semibold">${tech.name || tech.username}</td>
-                        <td>${tech.email || tech.username}</td>
-                        <td>${renderSpecialtyBadgesHtml(tech.specialty)}</td>
-                        <td>${shiftBadgeHtml}</td>
-                        <td>
+                        <td class="staff-index-cell">#${index + 1}</td>
+                        <td class="fw-semibold staff-name-cell" data-label="Name">
+                            <span>${tech.name || tech.username}</span>
+                            <span class="badge bg-light text-secondary border rounded-pill d-md-none">#${index + 1}</span>
+                        </td>
+                        <td data-label="Email">${tech.email || tech.username}</td>
+                        <td class="staff-specialty-cell" data-label="Specialty">${renderSpecialtyBadgesHtml(tech.specialty)}</td>
+                        <td data-label="Shift Hours">${shiftBadgeHtml}</td>
+                        <td data-label="Commission">
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold">
                                 ${comm}% Tech / ${salonCut}% House
                             </span>
                         </td>
-                        <td class="text-end">
-                            <button class="btn btn-outline-warning text-dark btn-sm me-1" title="Reset Staff Password" onclick="openResetPasswordModal(${tech.id}, '${safeName}')">
-                                <i class="bi bi-key-fill"></i>
-                            </button>
-                            <button class="btn btn-outline-secondary btn-sm me-1" title="Edit Staff" onclick="openEditModal(${tech.id}, '${safeName}', '${safeEmail}', '${safeSpec}', ${comm}, '${shiftStart}', '${shiftEnd}')">
-                                <i class="bi bi-pencil"></i>
-                            </button>
-                            <button class="btn btn-outline-danger btn-sm" title="Delete Staff" onclick="deleteNailTech(${tech.id})">
-                                <i class="bi bi-trash"></i>
-                            </button>
+                        <td class="text-end" data-label="Actions">
+                            <div class="staff-actions-group">
+                                <button class="btn btn-outline-warning text-dark btn-sm me-1" title="Reset Staff Password" onclick="openResetPasswordModal(${tech.id}, '${safeName}')">
+                                    <i class="bi bi-key-fill"></i><span class="staff-action-label">Password</span>
+                                </button>
+                                <button class="btn btn-outline-secondary btn-sm me-1" title="Edit Staff" onclick="openEditModal(${tech.id}, '${safeName}', '${safeEmail}', '${safeSpec}', ${comm}, '${shiftStart}', '${shiftEnd}')">
+                                    <i class="bi bi-pencil"></i><span class="staff-action-label">Edit</span>
+                                </button>
+                                <button class="btn btn-outline-danger btn-sm" title="Delete Staff" onclick="deleteNailTech(${tech.id})">
+                                    <i class="bi bi-trash"></i><span class="staff-action-label">Delete</span>
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 `;
             });
         } catch (error) {
             console.error('Error loading nail techs:', error);
-            document.getElementById('techTableBody').innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Error loading data from server.</td></tr>`;
+            document.getElementById('techTableBody').innerHTML = `<tr class="staff-empty-row"><td colspan="7" class="text-center text-danger py-4">Error loading data from server.</td></tr>`;
         }
     }
 

@@ -72,8 +72,8 @@ class MultiTenantIsolationTest {
         ServiceEntity luxeSvc = new ServiceEntity("luxe", "Luxe Signature Gel Manicure", "Luxe organic", new BigDecimal("48.00"), 40);
         luxeSvc.setId(101L);
 
-        when(serviceRepository.findAllByTenantId("default")).thenReturn(List.of(defaultSvc));
-        when(serviceRepository.findAllByTenantId("luxe")).thenReturn(List.of(luxeSvc));
+        when(serviceRepository.findAllByTenantIdOrderByIdAsc("default")).thenReturn(List.of(defaultSvc));
+        when(serviceRepository.findAllByTenantIdOrderByIdAsc("luxe")).thenReturn(List.of(luxeSvc));
 
         serviceMockMvc.perform(get("/api/services").header("X-Tenant-ID", "default"))
                 .andExpect(status().isOk())

@@ -138,3 +138,4 @@
 * 11/23/2026 Multi-Booking Demo Part 9 [Multi-Tenant Booking Demo Preview](https://youtu.be/DqE4jW8H1_M)
 * 11/24/2026 Multi-Booking Demo Part 10 [Multi-Tenant Booking Demo Preview](https://youtu.be/GOrMwrNC6-Y)
 * 11/26/2026 Multi-Booking Demo Part 11 [Multi-Tenant Booking Demo Preview](https://youtu.be/Ck_-rlk1OgE)
+* 11/27/2026 Multi-Booking Demo Part 12 [Multi-Tenant Booking Demo Preview](https://youtu.be/2SDcHwFfNZ4)

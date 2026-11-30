@@ -4076,7 +4076,11 @@
                                 h('p', { className: 'text-muted small mb-0 mt-1' },
                                     `Book directly for `,
                                     h('strong', null, walkInModal.techName),
-                                    ` • ${walkInModal.date} at ${walkInModal.time}`
+                                    ` • ${walkInModal.date} at ${(() => {
+                                        const parts = String(walkInModal.time || '10:00').split(':');
+                                        const mins = (Number(parts[0]) || 10) * 60 + (Number(parts[1]) || 0);
+                                        return formatMinutesToTimeLabel(mins);
+                                    })()}`
                                 )
                             ),
                             h('button', {
@@ -4134,12 +4138,34 @@
                                 ),
                                 h('div', { className: 'col-md-3' },
                                     h('label', { className: 'form-label small fw-bold text-secondary' }, 'Start Time'),
-                                    h('input', {
-                                        type: 'time',
-                                        className: 'form-control form-control-sm',
-                                        value: walkInModal.time,
-                                        onChange: (e) => setWalkInModal(prev => ({ ...prev, time: e.target.value }))
-                                    })
+                                    (() => {
+                                        const dateParts = String(walkInModal.date || '').split('-').map(Number);
+                                        const isSunday = dateParts.length === 3 && new Date(dateParts[0], dateParts[1] - 1, dateParts[2]).getDay() === 0;
+                                        const openMins = DEFAULT_OPEN_HOUR * 60;
+                                        const lastStartMins = DEFAULT_CLOSE_HOUR * 60 - 15; // 6:45 PM
+                                        const slots = [];
+                                        for (let m = openMins; m <= lastStartMins; m += 15) {
+                                            const hh = String(Math.floor(m / 60)).padStart(2, '0');
+                                            const mm = String(m % 60).padStart(2, '0');
+                                            slots.push({ value: `${hh}:${mm}`, label: formatMinutesToTimeLabel(m) });
+                                        }
+                                        const validValue = slots.some(s => s.value === walkInModal.time)
+                                            ? walkInModal.time
+                                            : (slots[0] ? slots[0].value : '10:00');
+
+                                        return h('select', {
+                                            className: 'form-select form-select-sm',
+                                            disabled: isSunday,
+                                            value: isSunday ? '' : validValue,
+                                            onChange: (e) => setWalkInModal(prev => ({ ...prev, time: e.target.value }))
+                                        },
+                                            isSunday
+                                                ? h('option', { value: '' }, 'Closed (Sunday)')
+                                                : slots.map(slot =>
+                                                    h('option', { key: slot.value, value: slot.value }, slot.label)
+                                                )
+                                        );
+                                    })()
                                 ),
 
                                 /* Customer Info */

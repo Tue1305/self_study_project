@@ -550,6 +550,72 @@
             overflow-y: auto;
         }
 
+        .walkin-autocomplete-wrap {
+            position: relative;
+        }
+
+        .walkin-autocomplete-dropdown {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            max-height: 220px;
+            overflow-y: auto;
+            background: #ffffff;
+            border: 1.5px solid var(--bs-primary-pink);
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+            z-index: 1080;
+        }
+
+        .walkin-autocomplete-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.84rem;
+            transition: background-color 0.12s ease;
+        }
+
+        .walkin-autocomplete-item:last-child {
+            border-bottom: none;
+        }
+
+        .walkin-autocomplete-item:hover,
+        .walkin-autocomplete-item.is-highlighted {
+            background-color: #fff0f5;
+        }
+
+        .walkin-autocomplete-item.is-selected {
+            background-color: #f6fdf9;
+        }
+
+        .walkin-selected-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(233, 30, 99, 0.1);
+            color: var(--bs-primary-pink);
+            border: 1px solid rgba(233, 30, 99, 0.25);
+            font-size: 0.74rem;
+            font-weight: 600;
+        }
+
+        .walkin-selected-chip button {
+            border: none;
+            background: transparent;
+            color: inherit;
+            padding: 0;
+            line-height: 1;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
         .service-select-card {
             transition: all 0.15s ease;
             user-select: none;
@@ -1480,6 +1546,9 @@
             customerPhone: '',
             customerEmail: '',
             selectedServiceIds: [],
+            serviceSearch: '',
+            showServiceSuggestions: false,
+            highlightedSuggestionIdx: 0,
             notes: '',
             saving: false,
             error: null
@@ -3052,6 +3121,9 @@
                 customerPhone: '',
                 customerEmail: '',
                 selectedServiceIds: servicesCatalog.length > 0 ? [servicesCatalog[0].id] : [],
+                serviceSearch: '',
+                showServiceSuggestions: false,
+                highlightedSuggestionIdx: 0,
                 notes: '',
                 saving: false,
                 error: null
@@ -4104,45 +4176,211 @@
                                     })
                                 ),
 
-                                /* Service Selection */
+                                /* Service Selection with Live Letter-by-Letter Autocomplete */
                                 h('div', { className: 'col-12' },
-                                    h('div', { className: 'd-flex justify-content-between align-items-center mb-2' },
-                                        h('label', { className: 'form-label small fw-bold text-secondary mb-0' },
-                                            'Select Service(s) ', h('span', { className: 'text-danger' }, '*')
-                                        ),
-                                        h('span', { className: 'badge bg-light text-dark border' },
-                                            `${walkInSelectedServices.length} Selected • $${walkInTotalCost.toFixed(2)} • ${walkInTotalDuration} mins`
-                                        )
-                                    ),
-                                    h('div', { className: 'walkin-service-catalog border rounded-3 p-2 bg-light' },
-                                        servicesCatalog.length === 0
-                                            ? h('p', { className: 'text-muted small mb-0 p-2' }, 'Loading service catalog...')
-                                            : h('div', { className: 'row g-2' },
-                                                servicesCatalog.map(srv => {
-                                                    const isChecked = walkInModal.selectedServiceIds.includes(srv.id);
-                                                    return h('div', { key: srv.id, className: 'col-md-6 col-lg-4' },
-                                                        h('div', {
-                                                            className: `service-select-card p-2 rounded-2 border d-flex align-items-center gap-2 ${isChecked ? 'selected bg-white border-pink shadow-sm' : 'bg-white'}`,
-                                                            onClick: () => handleToggleService(srv.id)
-                                                        },
-                                                            h('input', {
-                                                                type: 'checkbox',
-                                                                className: 'form-check-input mt-0',
-                                                                checked: isChecked,
-                                                                onChange: () => handleToggleService(srv.id),
-                                                                onClick: (e) => e.stopPropagation()
-                                                            }),
-                                                            h('div', { className: 'overflow-hidden flex-grow-1' },
-                                                                h('div', { className: 'fw-semibold small text-truncate text-dark' }, srv.name),
-                                                                h('div', { className: 'text-muted extra-small' },
-                                                                    `$${Number(srv.price || 0).toFixed(2)} • ${srv.durationMinutes || 45} mins`
-                                                                )
-                                                            )
-                                                        )
-                                                    );
+                                    (() => {
+                                        const query = String(walkInModal.serviceSearch || '').trim();
+                                        const qLower = query.toLowerCase();
+                                        const filteredServices = qLower
+                                            ? [...servicesCatalog]
+                                                .filter(s =>
+                                                    String(s.name || '').toLowerCase().includes(qLower) ||
+                                                    String(s.description || '').toLowerCase().includes(qLower)
+                                                )
+                                                .sort((a, b) => {
+                                                    const aStarts = String(a.name || '').toLowerCase().startsWith(qLower) ? 0 : 1;
+                                                    const bStarts = String(b.name || '').toLowerCase().startsWith(qLower) ? 0 : 1;
+                                                    return aStarts - bStarts;
                                                 })
-                                              )
-                                    )
+                                            : servicesCatalog;
+
+                                        const highlightMatch = (text) => {
+                                            const str = String(text || '');
+                                            if (!qLower) return str;
+                                            const idx = str.toLowerCase().indexOf(qLower);
+                                            if (idx < 0) return str;
+                                            return [
+                                                str.slice(0, idx),
+                                                h('mark', { key: 'm', className: 'px-0 bg-warning-subtle text-dark fw-bold rounded-1' }, str.slice(idx, idx + query.length)),
+                                                str.slice(idx + query.length)
+                                            ];
+                                        };
+
+                                        const pickSuggestion = (srv) => {
+                                            if (!srv) return;
+                                            setWalkInModal(prev => {
+                                                const exists = prev.selectedServiceIds.includes(srv.id);
+                                                const nextIds = exists
+                                                    ? prev.selectedServiceIds
+                                                    : [...prev.selectedServiceIds, srv.id];
+                                                return {
+                                                    ...prev,
+                                                    selectedServiceIds: nextIds,
+                                                    serviceSearch: srv.name || '',
+                                                    showServiceSuggestions: false,
+                                                    highlightedSuggestionIdx: 0
+                                                };
+                                            });
+                                        };
+
+                                        const safeIdx = filteredServices.length > 0
+                                            ? Math.min(walkInModal.highlightedSuggestionIdx || 0, filteredServices.length - 1)
+                                            : 0;
+
+                                        return [
+                                            h('div', { key: 'srv-header', className: 'd-flex justify-content-between align-items-center mb-2 flex-wrap gap-1' },
+                                                h('label', { className: 'form-label small fw-bold text-secondary mb-0' },
+                                                    'Select Service(s) ', h('span', { className: 'text-danger' }, '*')
+                                                ),
+                                                h('span', { className: 'badge bg-light text-dark border' },
+                                                    `${walkInSelectedServices.length} Selected • $${walkInTotalCost.toFixed(2)} • ${walkInTotalDuration} mins`
+                                                )
+                                            ),
+
+                                            /* Selected Service Removable Chips */
+                                            walkInSelectedServices.length > 0 && h('div', { key: 'srv-chips', className: 'd-flex flex-wrap gap-1 mb-2' },
+                                                walkInSelectedServices.map(srv =>
+                                                    h('span', { key: `chip-${srv.id}`, className: 'walkin-selected-chip' },
+                                                        h('span', null, `${srv.name} ($${Number(srv.price || 0).toFixed(0)} • ${srv.durationMinutes || 45}m)`),
+                                                        h('button', {
+                                                            type: 'button',
+                                                            title: `Remove ${srv.name}`,
+                                                            onClick: () => handleToggleService(srv.id)
+                                                        }, '×')
+                                                    )
+                                                )
+                                            ),
+
+                                            /* Autocomplete Search Bar */
+                                            h('div', { key: 'srv-search-wrap', className: 'walkin-autocomplete-wrap mb-2' },
+                                                h('div', { className: 'input-group input-group-sm' },
+                                                    h('span', { className: 'input-group-text bg-white text-muted border-end-0' },
+                                                        h('i', { className: 'bi bi-search' })
+                                                    ),
+                                                    h('input', {
+                                                        type: 'text',
+                                                        className: 'form-control border-start-0',
+                                                        placeholder: 'Type to search & auto-select service (e.g. Shellac, Pedicure, Wax)...',
+                                                        autoComplete: 'off',
+                                                        value: walkInModal.serviceSearch || '',
+                                                        onFocus: () => setWalkInModal(prev => ({ ...prev, showServiceSuggestions: true })),
+                                                        onBlur: () => setTimeout(() => {
+                                                            setWalkInModal(prev => ({ ...prev, showServiceSuggestions: false }));
+                                                        }, 160),
+                                                        onChange: (e) => setWalkInModal(prev => ({
+                                                            ...prev,
+                                                            serviceSearch: e.target.value,
+                                                            showServiceSuggestions: true,
+                                                            highlightedSuggestionIdx: 0
+                                                        })),
+                                                        onKeyDown: (e) => {
+                                                            if (e.key === 'ArrowDown') {
+                                                                e.preventDefault();
+                                                                if (filteredServices.length === 0) return;
+                                                                setWalkInModal(prev => ({
+                                                                    ...prev,
+                                                                    showServiceSuggestions: true,
+                                                                    highlightedSuggestionIdx: ((prev.highlightedSuggestionIdx || 0) + 1) % filteredServices.length
+                                                                }));
+                                                            } else if (e.key === 'ArrowUp') {
+                                                                e.preventDefault();
+                                                                if (filteredServices.length === 0) return;
+                                                                setWalkInModal(prev => ({
+                                                                    ...prev,
+                                                                    showServiceSuggestions: true,
+                                                                    highlightedSuggestionIdx: ((prev.highlightedSuggestionIdx || 0) - 1 + filteredServices.length) % filteredServices.length
+                                                                }));
+                                                            } else if (e.key === 'Enter' && walkInModal.showServiceSuggestions && filteredServices.length > 0) {
+                                                                e.preventDefault();
+                                                                pickSuggestion(filteredServices[safeIdx]);
+                                                            } else if (e.key === 'Escape') {
+                                                                setWalkInModal(prev => ({ ...prev, showServiceSuggestions: false }));
+                                                            }
+                                                        }
+                                                    }),
+                                                    query && h('button', {
+                                                        type: 'button',
+                                                        className: 'btn btn-outline-secondary',
+                                                        title: 'Clear search',
+                                                        onClick: () => setWalkInModal(prev => ({
+                                                            ...prev,
+                                                            serviceSearch: '',
+                                                            showServiceSuggestions: true,
+                                                            highlightedSuggestionIdx: 0
+                                                        }))
+                                                    }, h('i', { className: 'bi bi-x-lg' }))
+                                                ),
+
+                                                /* Live Letter-by-Letter Suggestions Dropdown */
+                                                walkInModal.showServiceSuggestions && query.length > 0 && h('div', { className: 'walkin-autocomplete-dropdown' },
+                                                    filteredServices.length === 0
+                                                        ? h('div', { className: 'p-3 text-center text-muted small' }, `No services match "${query}"`)
+                                                        : filteredServices.slice(0, 12).map((srv, idx) => {
+                                                            const isChecked = walkInModal.selectedServiceIds.includes(srv.id);
+                                                            const isHighlighted = idx === safeIdx;
+                                                            return h('div', {
+                                                                key: `sug-${srv.id}`,
+                                                                className: `walkin-autocomplete-item ${isHighlighted ? 'is-highlighted' : ''} ${isChecked ? 'is-selected' : ''}`,
+                                                                onMouseDown: (e) => {
+                                                                    e.preventDefault();
+                                                                    pickSuggestion(srv);
+                                                                }
+                                                            },
+                                                                h('div', { className: 'overflow-hidden' },
+                                                                    h('div', { className: 'fw-semibold text-dark text-truncate' }, highlightMatch(srv.name)),
+                                                                    h('div', { className: 'extra-small text-muted' },
+                                                                        `$${Number(srv.price || 0).toFixed(2)} • ${srv.durationMinutes || 45} mins`
+                                                                    )
+                                                                ),
+                                                                isChecked
+                                                                    ? h('span', { className: 'badge bg-success-subtle text-success border border-success-subtle rounded-pill extra-small flex-shrink-0' }, '✓ Added')
+                                                                    : h('span', { className: 'badge bg-light text-pink border rounded-pill extra-small flex-shrink-0' }, '+ Add')
+                                                            );
+                                                        })
+                                                )
+                                            ),
+
+                                            /* Filtered Service Cards Grid */
+                                            h('div', { key: 'srv-grid', className: 'walkin-service-catalog border rounded-3 p-2 bg-light' },
+                                                servicesCatalog.length === 0
+                                                    ? h('p', { className: 'text-muted small mb-0 p-2' }, 'Loading service catalog...')
+                                                    : filteredServices.length === 0
+                                                        ? h('div', { className: 'text-center text-muted small py-3' },
+                                                            `No services found for "${query}". `,
+                                                            h('button', {
+                                                                type: 'button',
+                                                                className: 'btn btn-link btn-sm p-0 text-pink fw-semibold',
+                                                                onClick: () => setWalkInModal(prev => ({ ...prev, serviceSearch: '' }))
+                                                            }, 'Clear search')
+                                                          )
+                                                        : h('div', { className: 'row g-2' },
+                                                            filteredServices.map(srv => {
+                                                                const isChecked = walkInModal.selectedServiceIds.includes(srv.id);
+                                                                return h('div', { key: srv.id, className: 'col-md-6 col-lg-4' },
+                                                                    h('div', {
+                                                                        className: `service-select-card p-2 rounded-2 border d-flex align-items-center gap-2 ${isChecked ? 'selected bg-white border-pink shadow-sm' : 'bg-white'}`,
+                                                                        onClick: () => handleToggleService(srv.id)
+                                                                    },
+                                                                        h('input', {
+                                                                            type: 'checkbox',
+                                                                            className: 'form-check-input mt-0',
+                                                                            checked: isChecked,
+                                                                            onChange: () => handleToggleService(srv.id),
+                                                                            onClick: (e) => e.stopPropagation()
+                                                                        }),
+                                                                        h('div', { className: 'overflow-hidden flex-grow-1' },
+                                                                            h('div', { className: 'fw-semibold small text-truncate text-dark' }, highlightMatch(srv.name)),
+                                                                            h('div', { className: 'text-muted extra-small' },
+                                                                                `$${Number(srv.price || 0).toFixed(2)} • ${srv.durationMinutes || 45} mins`
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                );
+                                                            })
+                                                          )
+                                            )
+                                        ];
+                                    })()
                                 ),
 
                                 /* Notes */

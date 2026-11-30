@@ -678,6 +678,158 @@
                 opacity: 0.55;
             }
         }
+
+        /* Mobile Read-Only Multi-Staff Layout (< 768px) */
+        .mobile-readonly-badge {
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .mobile-staff-chip-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 10px 14px;
+            background: #ffffff;
+            border-bottom: 1px solid #e9ecef;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+        .mobile-staff-chip-bar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .mobile-staff-chip {
+            flex: 0 0 auto;
+            border: 1.5px solid #dee2e6;
+            background: #ffffff;
+            color: #334155;
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }
+        .mobile-staff-chip.active {
+            background: var(--bs-primary-pink);
+            border-color: var(--bs-primary-pink);
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(233, 30, 99, 0.25);
+        }
+        .mobile-staff-chip.busy-toggle.active {
+            background: #0f172a;
+            border-color: #0f172a;
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.2);
+        }
+        .mobile-staff-chip .chip-count {
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.08);
+            color: inherit;
+        }
+        .mobile-staff-chip.active .chip-count {
+            background: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
+
+        .mobile-staff-list {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: #f8f9fa;
+        }
+
+        .mobile-staff-card {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        }
+        .mobile-staff-card.is-off {
+            background: #fafafa;
+            border-style: dashed;
+        }
+
+        .mobile-staff-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 11px 14px;
+            background: #ffffff;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .mobile-appt-item {
+            padding: 11px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            border-left: 4px solid #cbd5e1;
+            background: #ffffff;
+            transition: background-color 0.15s ease;
+        }
+        .mobile-appt-item:last-child {
+            border-bottom: none;
+        }
+        .mobile-appt-item.status-confirmed {
+            border-left-color: #198754;
+            background-color: #f6fdf9;
+        }
+        .mobile-appt-item.status-pending {
+            border-left-color: #f59f00;
+            background-color: #fffdf5;
+        }
+        .mobile-appt-item.status-completed {
+            border-left-color: #0d6efd;
+            background-color: #f5f9ff;
+        }
+        .mobile-appt-item.status-cancelled {
+            border-left-color: #dc3545;
+            background-color: #fff8f8;
+            opacity: 0.72;
+        }
+        .mobile-appt-item.status-no_show {
+            border-left-color: #fd7e14;
+            background-color: #fffaf3;
+        }
+
+        .mobile-appt-details {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed #e2e8f0;
+            font-size: 0.78rem;
+            color: #475569;
+        }
+
+        @media (max-width: 767.98px) {
+            main.container-fluid {
+                padding-left: 0.5rem !important;
+                padding-right: 0.5rem !important;
+                margin-top: 0.75rem !important;
+                margin-bottom: 0.75rem !important;
+            }
+            header.navbar {
+                padding-left: 0.85rem !important;
+                padding-right: 0.85rem !important;
+            }
+        }
     </style>
 </head>
 <body class="bg-light d-flex flex-column min-vh-100">
@@ -1010,6 +1162,26 @@
 
     function AdminDailyTimelineCalendar() {
         const [selectedDate, setSelectedDate] = useState(() => new Date());
+        const [isMobileView, setIsMobileView] = useState(() =>
+            typeof window !== 'undefined' && window.matchMedia('(max-width: 767.98px)').matches
+        );
+        const [mobileStaffFilter, setMobileStaffFilter] = useState('ALL');
+        const [mobileOnlyBusy, setMobileOnlyBusy] = useState(false);
+        const [mobileExpandedAptId, setMobileExpandedAptId] = useState(null);
+
+        useEffect(() => {
+            if (typeof window === 'undefined' || !window.matchMedia) return;
+            const mq = window.matchMedia('(max-width: 767.98px)');
+            const onChange = (e) => setIsMobileView(e.matches);
+            setIsMobileView(mq.matches);
+            if (mq.addEventListener) {
+                mq.addEventListener('change', onChange);
+                return () => mq.removeEventListener('change', onChange);
+            }
+            mq.addListener(onChange);
+            return () => mq.removeListener(onChange);
+        }, []);
+
         const [staffList, setStaffList] = useState([]);
         const [appointments, setAppointments] = useState([]);
         const [servicesCatalog, setServicesCatalog] = useState([]);
@@ -2971,7 +3143,7 @@
 
         return h('div', { className: 'admin-timeline-wrapper border-0 overflow-hidden' },
             /* 1. Day & Date Header */
-            h('div', { className: 'd-flex flex-wrap justify-content-between align-items-center gap-3 p-4 border-bottom' },
+            h('div', { className: `d-flex flex-wrap justify-content-between align-items-center gap-3 ${isMobileView ? 'p-3' : 'p-4'} border-bottom` },
                 h('div', { className: 'd-flex align-items-center gap-3' },
                     h('div', { className: 'calendar-date-badge d-flex flex-column align-items-center justify-content-center rounded-3' },
                         h('span', { className: 'month-abbr' }, selectedDate.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()),
@@ -2979,26 +3151,33 @@
                     ),
                     h('div', null,
                         h('div', { className: 'd-flex align-items-center gap-2 flex-wrap' },
-                            h('h2', { className: 'fw-bold text-dark mb-0 fs-4' }, formatFullDayHeader(selectedDate)),
-                            isSelectedDateToday && h('span', { className: 'badge rounded-pill live-today-badge' }, 'Today • Live')
+                            h('h2', { className: `fw-bold text-dark mb-0 ${isMobileView ? 'fs-5' : 'fs-4'}` }, formatFullDayHeader(selectedDate)),
+                            isSelectedDateToday && h('span', { className: 'badge rounded-pill live-today-badge' }, 'Today • Live'),
+                            isMobileView && h('span', { className: 'mobile-readonly-badge' },
+                                h('i', { className: 'bi bi-eye-fill' }),
+                                'Read-Only'
+                            )
                         ),
                         h('p', { className: 'text-muted small mb-0 mt-1' },
                             (() => {
                                 const dayName = selectedDate.toLocaleDateString('en-US', { weekday: 'long' });
                                 const isSun = selectedDate.getDay() === 0;
                                 const hoursSummary = isSun ? `${dayName} Store Hours: Closed` : `${dayName} Store Hours: 10:00 AM – 7:00 PM`;
+                                if (isMobileView) {
+                                    return `${hoursSummary} • ${dayAppointments.length} booking${dayAppointments.length === 1 ? '' : 's'} • ${staffList.length} staff`;
+                                }
                                 return `Daily Staff Timeline • ${hoursSummary} (${dayAppointments.length} booking${dayAppointments.length === 1 ? '' : 's'}) • Click empty slots to add Walk-In`;
                             })()
                         )
                     )
                 ),
-                h('div', { className: 'd-flex align-items-center gap-2 flex-wrap' },
+                h('div', { className: `d-flex align-items-center gap-2 flex-wrap ${isMobileView ? 'w-100 justify-content-between' : ''}` },
                     h('div', { className: 'btn-group shadow-sm rounded-3', role: 'group' },
                         h('button', {
                             type: 'button',
                             className: 'btn btn-outline-secondary btn-sm px-3 fw-semibold',
                             onClick: () => handleShiftDay(-1)
-                        }, '‹ Prev Day'),
+                        }, isMobileView ? '‹ Prev' : '‹ Prev Day'),
                         h('button', {
                             type: 'button',
                             className: `btn btn-sm px-3 fw-semibold ${isSelectedDateToday ? 'btn-pink' : 'btn-outline-secondary'}`,
@@ -3008,7 +3187,7 @@
                             type: 'button',
                             className: 'btn btn-outline-secondary btn-sm px-3 fw-semibold',
                             onClick: () => handleShiftDay(1)
-                        }, 'Next Day ›')
+                        }, isMobileView ? 'Next ›' : 'Next Day ›')
                     ),
                     h('input', {
                         type: 'date',
@@ -3020,7 +3199,7 @@
                             if (y && m && d) setSelectedDate(new Date(y, m - 1, d));
                         }
                     }),
-                    h('button', {
+                    !isMobileView && h('button', {
                         type: 'button',
                         className: 'btn btn-outline-primary btn-sm px-3 fw-semibold d-flex align-items-center gap-1 shadow-sm',
                         title: 'Scan appointments within next 24 hours and send reminder SMS/Email to confirmed guests',
@@ -3029,7 +3208,7 @@
                     },
                         dispatchingReminders ? '🔔 Dispatching...' : '🔔 Dispatch 24h Reminders'
                     ),
-                    h('button', {
+                    !isMobileView && h('button', {
                         type: 'button',
                         className: 'btn btn-outline-success btn-sm px-3 fw-bold d-flex align-items-center gap-1 shadow-sm',
                         title: 'View Daily POS Gross Sales, Tips Breakdown & Staff Payouts',
@@ -3038,7 +3217,7 @@
                         h('i', { className: 'bi bi-cash-stack text-success me-1' }),
                         'POS Financials & Payouts'
                     ]),
-                    h('button', {
+                    !isMobileView && h('button', {
                         type: 'button',
                         className: 'btn btn-outline-primary btn-sm px-3 fw-bold d-flex align-items-center gap-1 shadow-sm',
                         title: 'Weekly & Custom Date Range Payroll Report with CSV Export',
@@ -3047,7 +3226,7 @@
                         h('i', { className: 'bi bi-file-earmark-spreadsheet text-primary me-1' }),
                         'Weekly Payroll & CSV'
                     ]),
-                    h('button', {
+                    !isMobileView && h('button', {
                         type: 'button',
                         className: 'btn btn-outline-warning btn-sm px-3 fw-bold d-flex align-items-center gap-1 shadow-sm text-dark',
                         title: 'Issue & Manage Salon Gift Cards & Balances',
@@ -3056,7 +3235,7 @@
                         h('i', { className: 'bi bi-gift-fill text-warning me-1' }),
                         'Gift Cards'
                     ]),
-                    h('button', {
+                    !isMobileView && h('button', {
                         type: 'button',
                         className: 'btn btn-sm px-3 fw-bold d-flex align-items-center gap-1 shadow-sm position-relative',
                         style: {
@@ -3093,13 +3272,189 @@
                 h('span', null, 'Store is closed on Sundays. Operating hours: Monday – Saturday: 10:00 AM – 7:00 PM.')
             ),
 
-            /* 2. Staff Column Timeline Grid */
+            /* 2. Staff Column Timeline Grid (Desktop) OR Read-Only Multi-Staff Cards (Mobile) */
             loading
                 ? h('div', { className: 'text-center py-5' },
                     h('div', { className: 'spinner-border text-pink', role: 'status' }),
                     h('p', { className: 'text-muted mt-2 mb-0' }, 'Loading daily staff timeline...')
                   )
-                : h('div', { className: 'timeline-scroll-container' },
+                : isMobileView
+                    ? (() => {
+                        const staffWithAppts = staffColumns.map(col => {
+                            const colAppts = dayAppointments
+                                .filter(apt =>
+                                    col.isUnassigned ? (!apt.nailTech || !apt.nailTech.id) : (apt.nailTech && apt.nailTech.id === col.techId)
+                                )
+                                .sort((a, b) => new Date(a.appointmentTime) - new Date(b.appointmentTime));
+                            return { col, colAppts };
+                        });
+
+                        const busyStaffCount = staffWithAppts.filter(item => item.colAppts.length > 0).length;
+                        const visibleStaff = staffWithAppts.filter(item => {
+                            if (mobileStaffFilter !== 'ALL' && item.col.id !== mobileStaffFilter) return false;
+                            if (mobileOnlyBusy && item.colAppts.length === 0) return false;
+                            return true;
+                        });
+
+                        const formatStatusBadge = (statusRaw) => {
+                            const st = String(statusRaw || 'PENDING').toUpperCase();
+                            if (st === 'CONFIRMED') return { text: 'Confirmed', cls: 'bg-success-subtle text-success border border-success-subtle' };
+                            if (st === 'COMPLETED') return { text: 'Completed', cls: 'bg-primary-subtle text-primary border border-primary-subtle' };
+                            if (st === 'CANCELLED') return { text: 'Cancelled', cls: 'bg-danger-subtle text-danger border border-danger-subtle' };
+                            if (st === 'NO_SHOW') return { text: 'No Show', cls: 'bg-warning-subtle text-dark border border-warning-subtle' };
+                            return { text: 'Pending', cls: 'bg-warning-subtle text-dark border border-warning-subtle' };
+                        };
+
+                        return h('div', { className: 'mobile-readonly-calendar' },
+                            /* Horizontal Scrollable Staff Filter Chips (A -> Z) */
+                            h('div', { className: 'mobile-staff-chip-bar' },
+                                h('button', {
+                                    type: 'button',
+                                    className: `mobile-staff-chip ${mobileStaffFilter === 'ALL' ? 'active' : ''}`,
+                                    onClick: () => setMobileStaffFilter('ALL')
+                                },
+                                    h('span', null, 'All Staff'),
+                                    h('span', { className: 'chip-count' }, staffWithAppts.length)
+                                ),
+                                h('button', {
+                                    type: 'button',
+                                    className: `mobile-staff-chip busy-toggle ${mobileOnlyBusy ? 'active' : ''}`,
+                                    onClick: () => setMobileOnlyBusy(prev => !prev)
+                                },
+                                    h('i', { className: `bi ${mobileOnlyBusy ? 'bi-funnel-fill' : 'bi-funnel'}` }),
+                                    h('span', null, 'Busy Only'),
+                                    h('span', { className: 'chip-count' }, busyStaffCount)
+                                ),
+                                staffWithAppts.map(({ col, colAppts }) =>
+                                    h('button', {
+                                        key: `mchip-${col.id}`,
+                                        type: 'button',
+                                        className: `mobile-staff-chip ${mobileStaffFilter === col.id ? 'active' : ''}`,
+                                        onClick: () => {
+                                            setMobileStaffFilter(prev => prev === col.id ? 'ALL' : col.id);
+                                            setMobileOnlyBusy(false);
+                                        }
+                                    },
+                                        h('span', null, col.name.split(' ')[0]),
+                                        col.isOffToday
+                                            ? h('span', { className: 'chip-count' }, 'OFF')
+                                            : h('span', { className: 'chip-count' }, colAppts.length)
+                                    )
+                                )
+                            ),
+
+                            /* Read-Only Grouped Staff Schedule Cards */
+                            h('div', { className: 'mobile-staff-list' },
+                                visibleStaff.length === 0
+                                    ? h('div', { className: 'text-center py-5 text-muted bg-white rounded-4 border' },
+                                        h('i', { className: 'bi bi-calendar2-x fs-2 d-block mb-2 opacity-50' }),
+                                        h('div', { className: 'fw-semibold' }, mobileOnlyBusy ? 'No staff have bookings on this day.' : 'No staff scheduled.'),
+                                        mobileOnlyBusy && h('button', {
+                                            type: 'button',
+                                            className: 'btn btn-outline-pink btn-sm rounded-pill mt-2 px-3',
+                                            onClick: () => setMobileOnlyBusy(false)
+                                        }, 'Show All Staff')
+                                      )
+                                    : visibleStaff.map(({ col, colAppts }) =>
+                                        h('div', {
+                                            key: `mcard-${col.id}`,
+                                            className: `mobile-staff-card ${col.isOffToday ? 'is-off' : ''}`
+                                        },
+                                            /* Staff Header */
+                                            h('div', { className: 'mobile-staff-card-header' },
+                                                h('div', { className: 'd-flex align-items-center gap-2 overflow-hidden' },
+                                                    h('div', {
+                                                        className: `staff-header-avatar ${col.isOffToday ? 'bg-secondary-subtle text-secondary' : ''}`
+                                                    }, col.isOffToday ? '💤' : col.name.charAt(0).toUpperCase()),
+                                                    h('div', { className: 'overflow-hidden' },
+                                                        h('div', { className: 'fw-bold text-dark text-truncate', style: { fontSize: '0.94rem' } }, col.name),
+                                                        col.isOffToday
+                                                            ? h('div', { className: 'extra-small text-muted' }, `Day Off${col.dayOffReason ? ' • ' + col.dayOffReason : ''}`)
+                                                            : h('div', { className: 'extra-small text-muted' }, col.pronouns || 'Specialist')
+                                                    )
+                                                ),
+                                                h('span', {
+                                                    className: `badge rounded-pill px-2 py-1 ${colAppts.length > 0 ? 'bg-danger-subtle text-pink border border-danger-subtle' : 'bg-light text-secondary border'}`
+                                                }, colAppts.length === 0 ? 'Free' : `${colAppts.length} booking${colAppts.length === 1 ? '' : 's'}`)
+                                            ),
+
+                                            /* Staff Appointments List (Strictly Read-Only) */
+                                            colAppts.length === 0
+                                                ? h('div', { className: 'px-3 py-2 text-muted small' },
+                                                    col.isOffToday ? 'Off today — no appointments.' : 'No bookings scheduled.'
+                                                  )
+                                                : h('div', null,
+                                                    colAppts.map(apt => {
+                                                        const dt = new Date(apt.appointmentTime);
+                                                        const startMins = dt.getHours() * 60 + dt.getMinutes();
+                                                        const dur = Number((apt.service && apt.service.durationMinutes) || 45);
+                                                        const timeLabel = `${formatMinutesToTimeLabel(startMins)} – ${formatMinutesToTimeLabel(startMins + dur)}`;
+                                                        const srvName = (apt.service && apt.service.name) || 'Service';
+                                                        const priceNum = apt.service && apt.service.price != null ? Number(apt.service.price) : null;
+                                                        const statusLower = String(apt.status || 'PENDING').toLowerCase();
+                                                        const badge = formatStatusBadge(apt.status);
+                                                        const isExpanded = mobileExpandedAptId === apt.id;
+                                                        const cleanNotes = String(apt.notes || '').replace(/\[ANYONE AVAILABLE\]/g, '').trim();
+
+                                                        return h('div', {
+                                                            key: `mapt-${apt.id}`,
+                                                            className: `mobile-appt-item status-${statusLower}`,
+                                                            onClick: () => setMobileExpandedAptId(prev => prev === apt.id ? null : apt.id)
+                                                        },
+                                                            h('div', { className: 'd-flex justify-content-between align-items-center gap-2 mb-1' },
+                                                                h('span', { className: 'fw-bold text-dark', style: { fontSize: '0.82rem' } },
+                                                                    `${timeLabel} `,
+                                                                    h('span', { className: 'text-muted fw-normal' }, `(${dur}m)`)
+                                                                ),
+                                                                h('span', { className: `badge rounded-pill extra-small ${badge.cls}` }, badge.text)
+                                                            ),
+                                                            h('div', { className: 'd-flex justify-content-between align-items-center gap-2' },
+                                                                h('div', { className: 'overflow-hidden' },
+                                                                    h('div', { className: 'fw-semibold text-dark text-truncate', style: { fontSize: '0.88rem' } },
+                                                                        apt.customerName || 'Walk-In Guest'
+                                                                    ),
+                                                                    h('div', { className: 'small text-secondary text-truncate' },
+                                                                        srvName,
+                                                                        priceNum != null && !isNaN(priceNum) ? ` • $${priceNum.toFixed(2)}` : ''
+                                                                    )
+                                                                ),
+                                                                h('div', { className: 'd-flex align-items-center gap-1 flex-shrink-0' },
+                                                                    apt.medicalFlags && h('span', { className: 'badge bg-danger text-white extra-small' }, '⚠️'),
+                                                                    h('i', { className: `bi ${isExpanded ? 'bi-chevron-up' : 'bi-chevron-down'} text-muted small` })
+                                                                )
+                                                            ),
+                                                            isExpanded && h('div', { className: 'mobile-appt-details' },
+                                                                apt.customerPhone && h('div', { className: 'mb-1' },
+                                                                    h('i', { className: 'bi bi-telephone me-1 text-muted' }),
+                                                                    apt.customerPhone
+                                                                ),
+                                                                apt.customerEmail && h('div', { className: 'mb-1 text-truncate' },
+                                                                    h('i', { className: 'bi bi-envelope me-1 text-muted' }),
+                                                                    apt.customerEmail
+                                                                ),
+                                                                apt.colorFormula && h('div', { className: 'mb-1' },
+                                                                    h('i', { className: 'bi bi-palette text-pink me-1' }),
+                                                                    `Formula: ${apt.colorFormula}`
+                                                                ),
+                                                                apt.medicalFlags && h('div', { className: 'mb-1 text-danger fw-semibold' },
+                                                                    `⚠️ Alert: ${apt.medicalFlags}`
+                                                                ),
+                                                                cleanNotes && h('div', { className: 'mb-0' },
+                                                                    h('i', { className: 'bi bi-chat-left-text me-1 text-muted' }),
+                                                                    cleanNotes
+                                                                ),
+                                                                !apt.customerPhone && !apt.customerEmail && !apt.colorFormula && !apt.medicalFlags && !cleanNotes &&
+                                                                    h('div', { className: 'text-muted fst-italic' }, 'No additional notes.')
+                                                            )
+                                                        );
+                                                    })
+                                                  )
+                                        )
+                                    )
+                            )
+                        );
+                    })()
+                    : h('div', { className: 'timeline-scroll-container' },
                     h('div', {
                         style: { minWidth: `${Math.max(780, 94 + staffColumns.length * 185)}px` }
                     },
@@ -3330,8 +3685,8 @@
                 )
             ),
 
-            /* Anyone Available Live Assignment Popup Box */
-            anyoneAvailableAppts.length > 0 && (
+            /* Anyone Available Live Assignment Popup Box (Desktop only — hidden in mobile read-only view) */
+            !isMobileView && anyoneAvailableAppts.length > 0 && (
                 anyonePopup.minimized
                     ? h('button', {
                         type: 'button',

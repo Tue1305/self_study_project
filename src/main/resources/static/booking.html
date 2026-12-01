@@ -3160,9 +3160,8 @@
             }
         }
 
-        // Toggle responsive card grid density based on scenario
-        grid.classList.toggle('merged-same-staff-grid', isScenarioASameStaff);
-        grid.classList.toggle('multi-staff-grid', isScenarioBDifferentStaff || isParallelGroup);
+        // Keep compact uniform card grid (cards display clean start time + status only)
+        grid.classList.remove('merged-same-staff-grid', 'multi-staff-grid');
 
         if (visibleSlots.length === 0) {
             const separateFallbackBtn = (isMultiService && hasIndividualOpenSlotsForAllServices && !isScenarioASameStaff)
@@ -3203,66 +3202,10 @@
             card.setAttribute('data-slot-value', slot.value);
             card.setAttribute('data-slot-label', slot.label);
 
-            // Build scenario-specific card body:
-            // - Parallel Group Booking (2+ guests together): "3:00 PM – 4:00 PM • Guest 1 (You): Tony | Guest 2: Jenny"
-            // - Scenario A (same tech for all services): single merged continuous window card ("3:00 PM – 4:15 PM")
-            // - Scenario B (different techs per service): explicit per-service sequential breakdown
-            let extraDetailHtml = '';
-            if (isParallelGroup) {
-                const pItems = Array.isArray(slot.parallelGuestBreakdown) ? slot.parallelGuestBreakdown : [];
-                const linesHtml = bookingState.guests.map((g, gIdx) => {
-                    const gLabel = getGuestLabelText(gIdx, bookingState.guests.length);
-                    const bItem = pItems.find(b => Number(b.guestNumber) === gIdx + 1) || null;
-                    const tName = getGuestAssignedTechDisplayName(g, bItem);
-                    const wStr = bItem && bItem.windowStart && bItem.windowEnd
-                        ? `${bItem.windowStart} – ${bItem.windowEnd}`
-                        : slot.timeRangeLabel;
-                    return `<div class="slot-breakdown-line" title="${gLabel}: ${tName} (${wStr})"><strong>${gLabel}:</strong> ${tName} <span class="opacity-75">(${wStr})</span></div>`;
-                }).join('');
-                extraDetailHtml = `
-                    <div class="slot-window-sub">${slot.timeRangeLabel} &bull; Parallel (${bookingState.guests.length} Guests)</div>
-                    <div class="slot-breakdown-list">${linesHtml}</div>
-                `;
-            } else if (isScenarioASameStaff) {
-                extraDetailHtml = `<div class="slot-window-sub">${slot.timeRangeLabel} (${activeGuestDuration}m)</div>`;
-            } else if (isScenarioBDifferentStaff) {
-                const breakdownItems = Array.isArray(slot.staffBreakdown) && slot.staffBreakdown.length > 0
-                    ? slot.staffBreakdown
-                    : (() => {
-                        let curMin = parseSlotToMinutes(slot.value) || 0;
-                        return expandedGuest0Services.map(it => {
-                            const dur = Number(it.durationMinutes || 45);
-                            const tid = guest0 && guest0.serviceStaffAssignments ? guest0.serviceStaffAssignments[it.key] : null;
-                            const techObj = tid ? (bookingState.staffList || []).find(t => String(t.id) === String(tid)) : null;
-                            const stLbl = formatMinutesTo12Hour(curMin);
-                            const enLbl = formatMinutesTo12Hour(curMin + dur);
-                            curMin += dur;
-                            return {
-                                windowStart: stLbl,
-                                windowEnd: enLbl,
-                                serviceName: it.name,
-                                techName: techObj ? (techObj.name || techObj.username) : 'Anyone Available'
-                            };
-                        });
-                    })();
-
-                const linesHtml = breakdownItems.map(b => {
-                    const srvLabel = b.serviceName || 'Service';
-                    const tLabel = b.techName || 'Anyone';
-                    return `<div class="slot-breakdown-line" title="${b.windowStart} – ${b.windowEnd}: ${srvLabel} (${tLabel})">${b.windowStart} – ${b.windowEnd}: <strong>${srvLabel}</strong> (${tLabel})</div>`;
-                }).join('');
-
-                extraDetailHtml = `
-                    <div class="slot-window-sub">${slot.timeRangeLabel}</div>
-                    <div class="slot-breakdown-list">${linesHtml}</div>
-                `;
-            }
-
             if (slot.available) {
                 card.className = `time-slot-card ${isSel ? 'selected' : ''}`.trim();
                 card.innerHTML = `
-                    <div class="slot-start">${isScenarioASameStaff ? slot.timeRangeLabel : slot.label}</div>
-                    ${isScenarioASameStaff ? `<div class="slot-window-sub">${activeGuestDuration} mins &bull; ${staffScenario.singleTechName || 'Combined'}</div>` : extraDetailHtml}
+                    <div class="slot-start">${slot.label}</div>
                     <span class="slot-status-tag text-success"><i class="bi bi-check-circle-fill me-1"></i>Available</span>
                 `;
                 card.onclick = () => selectTimeSlotCard(slot.value, slot.timeRangeLabel);
@@ -3272,8 +3215,7 @@
                     ? `Booked (Guest ${slot.otherGuestConflict.guestNum})`
                     : 'Booked';
                 card.innerHTML = `
-                    <div class="slot-start">${isScenarioASameStaff ? slot.timeRangeLabel : slot.label}</div>
-                    ${(isScenarioBDifferentStaff || isParallelGroup) ? extraDetailHtml : ''}
+                    <div class="slot-start">${slot.label}</div>
                     <span class="slot-status-tag text-danger"><i class="bi bi-person-x-fill me-1"></i>${bookedTag}</span>
                 `;
                 card.onclick = () => showSingleServiceSlotConflict(slot);

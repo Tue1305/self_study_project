@@ -362,6 +362,49 @@
             border: 1px solid #e2e8f0;
             border-radius: 0.85rem;
         }
+        .time-slots-grid.merged-same-staff-grid {
+            grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+        }
+        .time-slots-grid.multi-staff-grid {
+            grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+            max-height: 390px;
+        }
+        .slot-window-sub {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #475569;
+            line-height: 1.25;
+        }
+        .time-slot-card.selected .slot-window-sub {
+            color: rgba(255, 255, 255, 0.92) !important;
+        }
+        .slot-breakdown-list {
+            width: 100%;
+            margin-top: 0.25rem;
+            padding-top: 0.28rem;
+            border-top: 1px dashed #e2e8f0;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 0.16rem;
+        }
+        .slot-breakdown-line {
+            font-size: 0.71rem;
+            line-height: 1.28;
+            color: #334155;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .time-slot-card.selected .slot-breakdown-list {
+            border-top-color: rgba(255, 255, 255, 0.35);
+        }
+        .time-slot-card.selected .slot-breakdown-line {
+            color: #ffffff !important;
+        }
+        .time-slot-card.booked .slot-breakdown-line {
+            color: #64748b;
+        }
         .time-slot-card {
             border: 1.5px solid #e2e8f0;
             border-radius: 0.65rem;
@@ -1923,6 +1966,57 @@
             || null;
     }
 
+    function getActiveGuestStaffScenario(guest) {
+        const activeGuest = guest || getActiveDetailsGuest();
+        const expanded = expandGuestServicesForBooking((activeGuest && Array.isArray(activeGuest.services)) ? activeGuest.services : []);
+        if (expanded.length < 2) {
+            return { scenario: 'SINGLE_SERVICE', isMultiService: false, allSameStaff: false, hasDifferentStaff: false, singleTechId: null, singleTechName: null };
+        }
+        const assignments = (activeGuest && activeGuest.serviceStaffAssignments) || {};
+        const resolvedIds = expanded.map(item => {
+            const raw = assignments[item.key];
+            if (raw != null && raw !== 'anyone' && !isNaN(Number(raw)) && Number(raw) > 0) {
+                return Number(raw);
+            }
+            if (raw === null || raw === 'anyone') return null;
+            if (activeGuest && activeGuest.selectedStaff && !activeGuest.selectedStaff.isAnyoneAvailable && activeGuest.selectedStaff.id) {
+                return Number(activeGuest.selectedStaff.id);
+            }
+            return null;
+        });
+        const uniqueSpecific = [...new Set(resolvedIds.filter(id => id !== null))];
+        const anyUnassigned = resolvedIds.some(id => id === null);
+        if (uniqueSpecific.length === 1 && !anyUnassigned) {
+            const techObj = (bookingState.staffList || []).find(t => Number(t.id) === uniqueSpecific[0]);
+            return {
+                scenario: 'SAME_STAFF',
+                isMultiService: true,
+                allSameStaff: true,
+                hasDifferentStaff: false,
+                singleTechId: uniqueSpecific[0],
+                singleTechName: techObj ? (techObj.name || techObj.username) : (activeGuest.selectedStaff ? activeGuest.selectedStaff.name : 'Assigned Specialist')
+            };
+        }
+        if (uniqueSpecific.length >= 1) {
+            return {
+                scenario: 'DIFFERENT_STAFF',
+                isMultiService: true,
+                allSameStaff: false,
+                hasDifferentStaff: true,
+                singleTechId: null,
+                singleTechName: null
+            };
+        }
+        return {
+            scenario: 'ANYONE_AVAILABLE',
+            isMultiService: true,
+            allSameStaff: false,
+            hasDifferentStaff: false,
+            singleTechId: null,
+            singleTechName: null
+        };
+    }
+
     function updateSummaryTimeWindowDisplay() {
         const summaryTimeEl = document.getElementById('summaryTimeWindow');
         const selectedRangeBadge = document.getElementById('selectedTimeRangeDisplay');
@@ -1934,37 +2028,45 @@
         const totalDuration = activeGuestTotals.duration || getTotalBookingDurationMinutes();
         const activeServices = (activeGuest && Array.isArray(activeGuest.services)) ? activeGuest.services : [];
         const expandedActiveServices = expandGuestServicesForBooking(activeServices);
+        const staffScenario = getActiveGuestStaffScenario(activeGuest);
         const isMultiService = expandedActiveServices.length >= 2;
         const customSlots = (activeGuest && activeGuest.serviceTimeSlots && Object.keys(activeGuest.serviceTimeSlots).length > 0)
             ? activeGuest.serviceTimeSlots
             : (bookingState.serviceTimeSlots || {});
         const chosenSlotKeys = Object.keys(customSlots);
 
-        if (isMultiService && chosenSlotKeys.length > 0 && bookingState.slotSelectionMode !== 'combined') {
+        // Scenario B (Different Staff Per Service) OR explicit per-service selection:
+        // Always display each individual service's exact window and assigned technician.
+        const showPerServiceBreakdown = isMultiService && chosenSlotKeys.length > 0 && (
+            staffScenario.hasDifferentStaff || bookingState.slotSelectionMode === 'per-service'
+        );
+
+        if (showPerServiceBreakdown) {
             const scheduledParts = [];
             expandedActiveServices.forEach(item => {
                 const sSlot = customSlots[String(item.key)];
                 if (sSlot) {
-                    const techId = activeGuest.serviceStaffAssignments ? activeGuest.serviceStaffAssignments[item.key] : undefined;
+                    const techId = activeGuest && activeGuest.serviceStaffAssignments ? activeGuest.serviceStaffAssignments[item.key] : undefined;
                     const tech = (techId && techId !== 'anyone') ? (bookingState.staffList || []).find(t => String(t.id) === String(techId)) : null;
-                    const techName = tech ? (tech.name || tech.username) : 'Anyone';
+                    const techName = tech ? (tech.name || tech.username) : 'Anyone Available';
+                    const rangeLbl = formatTime24ToRangeLabel(sSlot, item.durationMinutes || 45);
                     scheduledParts.push({
                         sortKey: sSlot,
-                        text: `${item.name} (${techName}): ${formatTime24ToRangeLabel(sSlot, item.durationMinutes || 45)}`
+                        text: `${rangeLbl}: ${item.name} (${techName})`
                     });
                 }
             });
             scheduledParts.sort((a, b) => String(a.sortKey).localeCompare(String(b.sortKey)));
-            const parts = scheduledParts.map(p => p.text);
 
-            if (parts.length > 0) {
-                const summaryText = parts.join(' → ');
+            if (scheduledParts.length > 0) {
+                const inlineBadgeText = scheduledParts.map(p => p.text).join(' • ');
                 if (selectedRangeBadge) {
-                    selectedRangeBadge.textContent = summaryText;
+                    selectedRangeBadge.textContent = inlineBadgeText;
                     selectedRangeBadge.classList.remove('d-none');
                 }
                 if (summaryTimeEl) {
-                    summaryTimeEl.textContent = dateVal ? `${dateVal} • ${summaryText}` : summaryText;
+                    const linesHtml = scheduledParts.map(p => `<div class="small fw-semibold text-pink">${p.text}</div>`).join('');
+                    summaryTimeEl.innerHTML = `${dateVal ? `<div class="small text-muted mb-1">${dateVal}</div>` : ''}${linesHtml}`;
                 }
                 return;
             }
@@ -1972,12 +2074,17 @@
 
         if (slotVal) {
             const rangeText = bookingState.selectedTimeRangeLabel || formatTime24ToRangeLabel(slotVal, totalDuration);
+            const sameTechSuffix = (staffScenario.allSameStaff && staffScenario.singleTechName)
+                ? ` • ${staffScenario.singleTechName}`
+                : '';
             if (selectedRangeBadge) {
-                selectedRangeBadge.textContent = `${rangeText} (${totalDuration}m)`;
+                selectedRangeBadge.textContent = `${rangeText} (${totalDuration}m${sameTechSuffix})`;
                 selectedRangeBadge.classList.remove('d-none');
             }
             if (summaryTimeEl) {
-                summaryTimeEl.textContent = dateVal ? `${dateVal} • ${rangeText} (${totalDuration} mins)` : `${rangeText} (${totalDuration} mins)`;
+                summaryTimeEl.textContent = dateVal
+                    ? `${dateVal} • ${rangeText} (${totalDuration} mins${sameTechSuffix})`
+                    : `${rangeText} (${totalDuration} mins${sameTechSuffix})`;
             }
         } else {
             if (selectedRangeBadge) {
@@ -2272,6 +2379,8 @@
         if (!grid) return;
         const cards = Array.from(grid.querySelectorAll('.time-slot-card:not(.booked)'));
         const matched = cards.find(c => {
+            const attrLbl = c.getAttribute('data-slot-label');
+            if (attrLbl && attrLbl.trim() === timeLabel.trim()) return true;
             const startText = c.querySelector('.slot-start');
             return startText && startText.textContent.trim() === timeLabel.trim();
         });
@@ -2637,13 +2746,18 @@
             }
         });
 
-        // Helpful flexible-order banner
+        // Helpful flexible-order banner (and note if auto-switched due to no back-to-back slot)
         const flexBanner = document.createElement('div');
         flexBanner.className = 'alert alert-light border border-info-subtle rounded-3 p-2 px-3 mb-3 small d-flex align-items-center gap-2 text-dark';
-        flexBanner.innerHTML = `
-            <i class="bi bi-shuffle text-pink fs-6"></i>
-            <span><strong>Flexible Order:</strong> Choose whichever specialist is free first &mdash; you can pick any service before or after another. Overlapping time slots automatically adjust.</span>
-        `;
+        flexBanner.innerHTML = bookingState.noBackToBackFallbackNotice
+            ? `
+                <i class="bi bi-calendar2-range text-pink fs-6"></i>
+                <span><strong>Separate Windows Available:</strong> No back-to-back sequential slot is open for all technicians together on this date. Choose separate non-overlapping time windows for each technician below.</span>
+              `
+            : `
+                <i class="bi bi-shuffle text-pink fs-6"></i>
+                <span><strong>Flexible Order:</strong> Choose whichever specialist is free first &mdash; you can pick any service before or after another. Overlapping time slots automatically adjust.</span>
+              `;
         perContainer.appendChild(flexBanner);
 
         // Pass 3: Render each service's slot grid with dynamic overlap indicators against all OTHER services
@@ -2792,39 +2906,35 @@
         const guest0Services = (guest0 && Array.isArray(guest0.services)) ? guest0.services : [];
         const expandedGuest0Services = expandGuestServicesForBooking(guest0Services);
         const isMultiService = expandedGuest0Services.length >= 2;
+        const staffScenario = getActiveGuestStaffScenario(guest0);
         const apiResponse = bookingState.lastAvailabilityResponse;
         const servicesAvail = (apiResponse && Array.isArray(apiResponse.servicesAvailability)) ? apiResponse.servicesAvailability : [];
 
-        // 1. If 2+ services (or a combo with 2+ parts) exist and servicesAvailability is returned, provide Per-Service & Staff Time Slot option
-        if (isMultiService && servicesAvail.length >= 2) {
-            if (modeSelector) modeSelector.style.display = 'block';
-            renderPerServiceSlotCards(servicesAvail, guest0Services);
-            toggleSlotSelectionMode(bookingState.slotSelectionMode || 'combined');
-        } else {
-            if (modeSelector) modeSelector.style.display = 'none';
-            if (perContainer) perContainer.style.display = 'none';
-            if (combContainer) combContainer.style.display = 'block';
-        }
+        const isScenarioASameStaff = isMultiService && staffScenario.allSameStaff;
+        const isScenarioBDifferentStaff = isMultiService && staffScenario.hasDifferentStaff;
 
         // 2. Render Single Service Status Notice if technician is booked at candidate slot
         renderSingleServiceStatusNotice(apiResponse, rawSlots);
 
-        // 3. Process combined slots (also dynamically marking any slot already held by another guest for the same specialist!)
+        // 3. Process combined/sequential slots:
+        //    - Scenario A (same tech for all services): check single tech across merged continuous duration.
+        //    - Scenario B (different techs per service): check each tech STRICTLY against their own sub-window [segStart, segEnd].
         const otherGuestWindows = getOtherGuestsReservedWindows(bookingState.detailsGuestIndex || 0);
-        const activeGuestTechIds = [];
-        if (guest0) {
-            if (guest0.selectedStaff && !guest0.selectedStaff.isAnyoneAvailable && guest0.selectedStaff.id && !isNaN(Number(guest0.selectedStaff.id))) {
-                activeGuestTechIds.push(Number(guest0.selectedStaff.id));
-            }
-            if (guest0.serviceStaffAssignments) {
-                Object.values(guest0.serviceStaffAssignments).forEach(tid => {
-                    if (tid != null && tid !== 'anyone' && !isNaN(Number(tid)) && Number(tid) > 0 && !activeGuestTechIds.includes(Number(tid))) {
-                        activeGuestTechIds.push(Number(tid));
-                    }
-                });
-            }
-        }
         const activeGuestDuration = guest0 ? (calculateGuestTotals(guest0).duration || totalDuration) : totalDuration;
+
+        const segmentSpecs = expandedGuest0Services.map(item => {
+            let tid = guest0 && guest0.serviceStaffAssignments ? guest0.serviceStaffAssignments[item.key] : undefined;
+            if ((tid === undefined || tid === null) && guest0 && guest0.selectedStaff && !guest0.selectedStaff.isAnyoneAvailable && guest0.selectedStaff.id) {
+                tid = guest0.selectedStaff.id;
+            }
+            const parsedTid = (tid != null && tid !== 'anyone' && !isNaN(Number(tid)) && Number(tid) > 0) ? Number(tid) : null;
+            return {
+                key: item.key,
+                name: item.name,
+                durationMinutes: Number(item.durationMinutes || 45),
+                techId: parsedTid
+            };
+        });
 
         const processedSlots = rawSlots.map(slot => {
             let isAvailable = Boolean(slot.available);
@@ -2839,12 +2949,30 @@
                     reason = 'Passed';
                 }
             }
-            if (isAvailable && activeGuestTechIds.length > 0 && slot.value) {
+            if (isAvailable && slot.value && otherGuestWindows.length > 0) {
                 const sMin = parseSlotToMinutes(slot.value);
-                otherGuestConflict = findOtherGuestConflictForWindow(activeGuestTechIds, sMin, activeGuestDuration, otherGuestWindows);
-                if (otherGuestConflict) {
-                    isAvailable = false;
-                    reason = `Booked (Guest ${otherGuestConflict.guestNum})`;
+                if (sMin !== null) {
+                    if (isScenarioASameStaff && staffScenario.singleTechId) {
+                        otherGuestConflict = findOtherGuestConflictForWindow(staffScenario.singleTechId, sMin, activeGuestDuration, otherGuestWindows);
+                    } else if (segmentSpecs.length > 0) {
+                        // Validate each segment strictly on its own [segStart, segEnd] window!
+                        let cursorMin = sMin;
+                        for (let idx = 0; idx < segmentSpecs.length; idx++) {
+                            const spec = segmentSpecs[idx];
+                            if (spec.techId) {
+                                const segConf = findOtherGuestConflictForWindow(spec.techId, cursorMin, spec.durationMinutes, otherGuestWindows);
+                                if (segConf) {
+                                    otherGuestConflict = segConf;
+                                    break;
+                                }
+                            }
+                            cursorMin += spec.durationMinutes;
+                        }
+                    }
+                    if (otherGuestConflict) {
+                        isAvailable = false;
+                        reason = `Booked (Guest ${otherGuestConflict.guestNum})`;
+                    }
                 }
             }
             const rangeLabel = slot.timeRangeLabel || formatTime24ToRangeLabel(slot.value, activeGuestDuration);
@@ -2871,6 +2999,49 @@
 
         const visibleSlots = processedSlots.filter(s => s.available);
 
+        // Check if separate non-overlapping per-service windows exist on this date when zero back-to-back slots exist
+        const hasIndividualOpenSlotsForAllServices = isMultiService && servicesAvail.length >= 2 && servicesAvail.every(seg =>
+            (seg.slots || []).some(s => {
+                if (!s || !s.available || s.isPast) return false;
+                if (isToday && s.value) {
+                    const p = s.value.split(':');
+                    const dObj = new Date();
+                    dObj.setHours(parseInt(p[0], 10), parseInt(p[1] || '0', 10), 0, 0);
+                    if (dObj < nowPlusBuffer) return false;
+                }
+                return true;
+            })
+        );
+
+        bookingState.noBackToBackFallbackNotice = false;
+
+        // 1. Configure Combined vs. Per-Service mode cleanly per Scenario A / B
+        if (isScenarioASameStaff) {
+            // Scenario A: Same technician for all services -> always use single continuous merged window
+            bookingState.slotSelectionMode = 'combined';
+            if (modeSelector) modeSelector.style.display = 'none';
+            if (perContainer) perContainer.style.display = 'none';
+            if (combContainer) combContainer.style.display = 'block';
+        } else if (isMultiService && servicesAvail.length >= 2) {
+            if (modeSelector) modeSelector.style.display = 'block';
+            const btnComb = document.getElementById('btnModeCombined');
+            const btnPer = document.getElementById('btnModePerService');
+            if (btnComb) btnComb.textContent = isScenarioBDifferentStaff ? 'Back-to-Back Sequence' : 'Combined Window';
+            if (btnPer) btnPer.textContent = 'Separate Time Per Service';
+
+            // If zero back-to-back sequential slots exist today, automatically offer separate non-overlapping windows!
+            if (visibleSlots.length === 0 && hasIndividualOpenSlotsForAllServices) {
+                bookingState.noBackToBackFallbackNotice = true;
+                bookingState.slotSelectionMode = 'per-service';
+            }
+            renderPerServiceSlotCards(servicesAvail, guest0Services);
+            toggleSlotSelectionMode(bookingState.slotSelectionMode || 'combined');
+        } else {
+            if (modeSelector) modeSelector.style.display = 'none';
+            if (perContainer) perContainer.style.display = 'none';
+            if (combContainer) combContainer.style.display = 'block';
+        }
+
         if (currentSelected) {
             const foundSel = visibleSlots.find(s => s.value === currentSelected);
             if (!foundSel && (!isMultiService || bookingState.slotSelectionMode === 'combined')) {
@@ -2880,14 +3051,24 @@
             }
         }
 
+        // Toggle responsive card grid density based on scenario
+        grid.classList.toggle('merged-same-staff-grid', isScenarioASameStaff);
+        grid.classList.toggle('multi-staff-grid', isScenarioBDifferentStaff);
+
         if (visibleSlots.length === 0) {
+            const separateFallbackBtn = (isMultiService && hasIndividualOpenSlotsForAllServices && !isScenarioASameStaff)
+                ? `<button type="button" class="btn btn-sm btn-pink rounded-pill px-3 fw-bold" onclick="toggleSlotSelectionMode('per-service')">
+                        <i class="bi bi-calendar2-range me-1"></i>Pick Separate Times Per Service
+                   </button>`
+                : '';
             grid.innerHTML = `
                 <div class="alert alert-light border text-center py-4 rounded-4" style="grid-column: 1 / -1;">
                     <i class="bi bi-calendar-x text-danger fs-3 d-block mb-2"></i>
-                    <div class="fw-bold text-dark">Fully Booked for This Day</div>
-                    <div class="small text-muted mt-1 mb-3">Next available is tomorrow, or choose Anyone Available.</div>
+                    <div class="fw-bold text-dark">${isScenarioBDifferentStaff && hasIndividualOpenSlotsForAllServices ? 'No Back-to-Back Sequential Slot Available' : 'Fully Booked for This Day'}</div>
+                    <div class="small text-muted mt-1 mb-3">${isScenarioBDifferentStaff && hasIndividualOpenSlotsForAllServices ? 'Each technician still has open slots today — pick separate non-overlapping windows, or check tomorrow.' : 'Next available is tomorrow, or choose Anyone Available.'}</div>
                     <div class="d-flex justify-content-center gap-2 flex-wrap">
-                        <button type="button" class="btn btn-sm btn-pink rounded-pill px-3 fw-bold" onclick="switchBookingDateToTomorrow()">
+                        ${separateFallbackBtn}
+                        <button type="button" class="btn btn-sm ${separateFallbackBtn ? 'btn-outline-pink' : 'btn-pink'} rounded-pill px-3 fw-bold" onclick="switchBookingDateToTomorrow()">
                             <i class="bi bi-calendar-event me-1"></i>Check Tomorrow
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-pink rounded-pill px-3 fw-bold" onclick="switchSingleTechToAnyone('')">
@@ -2910,23 +3091,64 @@
 
             const card = document.createElement('div');
             const isSel = activeVal === slot.value;
+            card.setAttribute('data-slot-value', slot.value);
+            card.setAttribute('data-slot-label', slot.label);
+
+            // Build scenario-specific card body:
+            // - Scenario A (same tech for all services): single merged continuous window card ("3:00 PM – 4:15 PM")
+            // - Scenario B (different techs per service): explicit per-service sequential breakdown ("3:00 PM – 3:30 PM: Manicure (Tony)" / "3:30 PM – 4:15 PM: Pedicure (Jenny)")
+            let extraDetailHtml = '';
+            if (isScenarioASameStaff) {
+                extraDetailHtml = `<div class="slot-window-sub">${slot.timeRangeLabel} (${activeGuestDuration}m)</div>`;
+            } else if (isScenarioBDifferentStaff) {
+                const breakdownItems = Array.isArray(slot.staffBreakdown) && slot.staffBreakdown.length > 0
+                    ? slot.staffBreakdown
+                    : (() => {
+                        let curMin = parseSlotToMinutes(slot.value) || 0;
+                        return expandedGuest0Services.map(it => {
+                            const dur = Number(it.durationMinutes || 45);
+                            const tid = guest0 && guest0.serviceStaffAssignments ? guest0.serviceStaffAssignments[it.key] : null;
+                            const techObj = tid ? (bookingState.staffList || []).find(t => String(t.id) === String(tid)) : null;
+                            const stLbl = formatMinutesTo12Hour(curMin);
+                            const enLbl = formatMinutesTo12Hour(curMin + dur);
+                            curMin += dur;
+                            return {
+                                windowStart: stLbl,
+                                windowEnd: enLbl,
+                                serviceName: it.name,
+                                techName: techObj ? (techObj.name || techObj.username) : 'Anyone Available'
+                            };
+                        });
+                    })();
+
+                const linesHtml = breakdownItems.map(b => {
+                    const srvLabel = b.serviceName || 'Service';
+                    const tLabel = b.techName || 'Anyone';
+                    return `<div class="slot-breakdown-line" title="${b.windowStart} – ${b.windowEnd}: ${srvLabel} (${tLabel})">${b.windowStart} – ${b.windowEnd}: <strong>${srvLabel}</strong> (${tLabel})</div>`;
+                }).join('');
+
+                extraDetailHtml = `
+                    <div class="slot-window-sub">${slot.timeRangeLabel}</div>
+                    <div class="slot-breakdown-list">${linesHtml}</div>
+                `;
+            }
 
             if (slot.available) {
                 card.className = `time-slot-card ${isSel ? 'selected' : ''}`.trim();
-                card.setAttribute('data-slot-value', slot.value);
                 card.innerHTML = `
-                    <div class="slot-start">${slot.label}</div>
+                    <div class="slot-start">${isScenarioASameStaff ? slot.timeRangeLabel : slot.label}</div>
+                    ${isScenarioASameStaff ? `<div class="slot-window-sub">${activeGuestDuration} mins &bull; ${staffScenario.singleTechName || 'Combined'}</div>` : extraDetailHtml}
                     <span class="slot-status-tag text-success"><i class="bi bi-check-circle-fill me-1"></i>Available</span>
                 `;
                 card.onclick = () => selectTimeSlotCard(slot.value, slot.timeRangeLabel);
             } else {
                 card.className = 'time-slot-card booked';
-                card.setAttribute('data-slot-value', slot.value);
                 const bookedTag = slot.otherGuestConflict
                     ? `Booked (Guest ${slot.otherGuestConflict.guestNum})`
                     : 'Booked';
                 card.innerHTML = `
-                    <div class="slot-start">${slot.label}</div>
+                    <div class="slot-start">${isScenarioASameStaff ? slot.timeRangeLabel : slot.label}</div>
+                    ${isScenarioBDifferentStaff ? extraDetailHtml : ''}
                     <span class="slot-status-tag text-danger"><i class="bi bi-person-x-fill me-1"></i>${bookedTag}</span>
                 `;
                 card.onclick = () => showSingleServiceSlotConflict(slot);
@@ -4979,17 +5201,23 @@
             const totals = calculateGuestTotals(g);
             grandTotal += totals.subtotal;
             totalDuration += totals.duration;
-            const servicesLines = g.services.map(s => {
-                const assignedId = g.serviceStaffAssignments ? g.serviceStaffAssignments[s.id] : undefined;
+            const expandedReceiptItems = expandGuestServicesForBooking(g.services || []);
+            const servicesLines = expandedReceiptItems.map(item => {
+                const assignedId = g.serviceStaffAssignments ? g.serviceStaffAssignments[item.key] : undefined;
                 const assignedTech = (assignedId != null && assignedId !== 'anyone')
-                    ? bookingState.staffList.find(t => t.id === assignedId)
+                    ? bookingState.staffList.find(t => String(t.id) === String(assignedId))
                     : null;
-                const techText = assignedTech ? ` &bull; <span class="text-secondary">${assignedTech.name || assignedTech.username}</span>` : '';
-                const customSlot = (g.serviceTimeSlots && g.serviceTimeSlots[s.id]) || (bookingState.serviceTimeSlots && bookingState.serviceTimeSlots[s.id]);
-                const timeText = customSlot ? ` &bull; <span class="badge bg-light text-pink border">${formatTime24ToRangeLabel(customSlot, s.durationMinutes || 45)}</span>` : '';
-                return `<li class="d-flex justify-content-between small py-1">
-                    <span>${s.name} (${s.durationMinutes || 45} mins)${techText}${timeText}</span>
-                    <span class="fw-semibold text-pink">$${Number(s.price || 0).toFixed(2)}</span>
+                const techName = assignedTech
+                    ? (assignedTech.name || assignedTech.username)
+                    : (g.selectedStaff && !g.selectedStaff.isAnyoneAvailable ? g.selectedStaff.name : 'Anyone Available');
+                const customSlot = (g.serviceTimeSlots && g.serviceTimeSlots[item.key]) || (bookingState.serviceTimeSlots && bookingState.serviceTimeSlots[item.key]);
+                const timeRangeStr = customSlot ? formatTime24ToRangeLabel(customSlot, item.durationMinutes || 45) : '';
+                const lineLabel = timeRangeStr
+                    ? `<span class="badge bg-light text-pink border me-1">${timeRangeStr}</span> <strong>${item.name}</strong> <span class="text-secondary">(${techName})</span>`
+                    : `${item.name} (${item.durationMinutes || 45} mins) &bull; <span class="text-secondary">${techName}</span>`;
+                return `<li class="d-flex justify-content-between align-items-center small py-1 gap-2">
+                    <span>${lineLabel}</span>
+                    <span class="fw-semibold text-pink flex-shrink-0">${item.isComboPart ? `${item.durationMinutes} mins` : `$${Number(item.price || 0).toFixed(2)}`}</span>
                 </li>`;
             }).join('');
 

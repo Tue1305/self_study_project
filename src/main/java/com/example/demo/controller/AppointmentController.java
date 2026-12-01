@@ -432,6 +432,22 @@ public class AppointmentController {
         int calculatedSegmentsDuration = segments.stream().mapToInt(seg -> seg.durationMinutes).sum();
         int effectiveDuration = Math.max(Math.max(durationMinutes, calculatedSegmentsDuration), 15);
 
+        // Determine staff assignment mode across all segments:
+        // SAME_STAFF (Scenario A): 2+ segments all assigned to the exact same specific technician (merged continuous window)
+        // DIFFERENT_STAFF (Scenario B): 2+ segments with different technicians or mixed specific + anyone
+        // ANYONE_AVAILABLE: all segments unassigned (Anyone Available)
+        Set<Long> distinctSpecificTechIds = segments.stream()
+                .map(s -> s.techId)
+                .filter(id -> id != null && id > 0)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        boolean anyUnassignedSegment = segments.stream().anyMatch(s -> s.techId == null || s.techId <= 0);
+        final boolean isMultiSegment = segments.size() >= 2;
+        final boolean allSameSpecificStaff = !distinctSpecificTechIds.isEmpty() && distinctSpecificTechIds.size() == 1 && !anyUnassignedSegment;
+        final boolean hasDifferentStaffPerService = isMultiSegment && !allSameSpecificStaff && !distinctSpecificTechIds.isEmpty();
+        final String staffAssignmentMode = allSameSpecificStaff
+                ? "SAME_STAFF"
+                : (hasDifferentStaffPerService ? "DIFFERENT_STAFF" : "ANYONE_AVAILABLE");
+
         // Determine current real-time clock (prefer clientNow if valid, else server clock)
         LocalDateTime now = LocalDateTime.now();
         if (clientNow != null && !clientNow.isBlank()) {
@@ -465,16 +481,16 @@ public class AppointmentController {
                     continue;
                 }
 
-                // If a single specific non-off technician is selected and this slot falls outside their shift,
-                // hide the slot dynamically instead of falsely labeling it "Booked".
-                if (segments.size() == 1 && segments.get(0).techId != null && segments.get(0).techId > 0) {
-                    long onlyTid = segments.get(0).techId;
+                // If all segments share a single specific non-off technician (single service OR Scenario A same-staff multi-service)
+                // and the combined window falls outside their shift, hide the slot dynamically instead of falsely labeling it "Booked".
+                if (allSameSpecificStaff) {
+                    long onlyTid = distinctSpecificTechIds.iterator().next();
                     UserEntity onlyTech = techById.get(onlyTid);
                     if (onlyTech == null) {
                         onlyTech = userRepository.findByTenantIdAndId(tenantId, onlyTid).orElse(null);
                         if (onlyTech != null) techById.put(onlyTid, onlyTech);
                     }
-                    if (!finalOffStaffIds.contains(onlyTid) && !isWithinTechShift(onlyTech, slotStart, slotEnd, closingGraceMins, lastIntakeBeforeCloseMins)) {
+                    if (!finalOffStaffIds.contains(onlyTid) && !isWithinTechShift(onlyTech, slotStart, slotEnd, closingGraceMins, lastIntakeBeforeCloseMins, true)) {
                         continue;
                     }
                 }
@@ -499,147 +515,196 @@ public class AppointmentController {
 
                 boolean isAvailable = !isPast;
                 List<Map<String, Object>> staffBreakdown = new ArrayList<>();
+                List<Map<String, Object>> mergedBlocksOutput = new ArrayList<>();
                 List<String> conflictMessages = new ArrayList<>();
                 String staffBookedDesc = null;
 
-                LocalDateTime segCursor = slotStart;
+                // Group consecutive segments that share the exact same specific technician into continuous merged blocks:
+                // - Scenario A (Tony 30m + Tony 45m) -> 1 merged continuous block [T, T+75m] validated against Tony + buffer at end.
+                // - Scenario B (Tony 30m + Jenny 45m) -> 2 independent blocks: Tony [T, T+30m], Jenny [T+30m, T+75m].
+                List<List<ServiceSegmentConfig>> contiguousGroups = new ArrayList<>();
                 for (ServiceSegmentConfig seg : segments) {
-                    int segDur = seg.durationMinutes;
-                    LocalDateTime segStart = segCursor;
-                    LocalDateTime segEnd = segStart.plusMinutes(segDur);
-                    segCursor = segEnd;
+                    if (!contiguousGroups.isEmpty()) {
+                        List<ServiceSegmentConfig> prevGroup = contiguousGroups.get(contiguousGroups.size() - 1);
+                        Long prevTid = prevGroup.get(0).techId;
+                        if (prevTid != null && prevTid > 0 && prevTid.equals(seg.techId)) {
+                            prevGroup.add(seg);
+                            continue;
+                        }
+                    }
+                    List<ServiceSegmentConfig> newGroup = new ArrayList<>();
+                    newGroup.add(seg);
+                    contiguousGroups.add(newGroup);
+                }
 
-                    boolean segAvailable = true;
-                    String segBusyWindow = null;
-                    String segNextAvailable = null;
-                    String segMessage = null;
+                LocalDateTime segCursor = slotStart;
+                for (int gIdx = 0; gIdx < contiguousGroups.size(); gIdx++) {
+                    List<ServiceSegmentConfig> group = contiguousGroups.get(gIdx);
+                    ServiceSegmentConfig firstSeg = group.get(0);
+                    int groupDur = group.stream().mapToInt(s -> s.durationMinutes).sum();
+                    LocalDateTime blockStart = segCursor;
+                    LocalDateTime blockEnd = blockStart.plusMinutes(groupDur);
+                    boolean enforceIntakeOnBlock = (gIdx == 0);
+                    String combinedServiceNames = group.stream().map(s -> s.serviceName).collect(Collectors.joining(" + "));
 
-                    if (seg.techId != null && seg.techId > 0) {
-                        final long targetTid = seg.techId;
+                    boolean blockAvailable = true;
+                    String blockBusyWindow = null;
+                    String blockNextAvailable = null;
+                    String blockMessage = null;
+
+                    if (firstSeg.techId != null && firstSeg.techId > 0) {
+                        final long targetTid = firstSeg.techId;
                         UserEntity targetTechObj = techById.get(targetTid);
                         if (targetTechObj == null) {
                             targetTechObj = userRepository.findByTenantIdAndId(tenantId, targetTid).orElse(null);
                             if (targetTechObj != null) techById.put(targetTid, targetTechObj);
                         }
                         if (finalOffStaffIds.contains(targetTid)) {
-                            segAvailable = false;
+                            blockAvailable = false;
                             isAvailable = false;
-                            segBusyWindow = "Off on this date";
-                            segNextAvailable = "N/A";
-                            segMessage = seg.serviceName + " — " + seg.techName + " is OFF on this date";
-                            conflictMessages.add(segMessage);
+                            blockBusyWindow = "Off on this date";
+                            blockNextAvailable = "N/A";
+                            blockMessage = combinedServiceNames + " — " + firstSeg.techName + " is OFF on this date";
+                            conflictMessages.add(blockMessage);
                             if (staffBookedDesc == null) {
-                                staffBookedDesc = seg.techName + " is OFF on this date";
+                                staffBookedDesc = firstSeg.techName + " is OFF on this date";
                             }
-                        } else if (!isWithinTechShift(targetTechObj, segStart, segEnd)) {
-                            segAvailable = false;
+                        } else if (!isWithinTechShift(targetTechObj, blockStart, blockEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntakeOnBlock)) {
+                            blockAvailable = false;
                             isAvailable = false;
                             String shiftLbl = formatShiftRange(targetTechObj);
-                            segBusyWindow = "Outside shift (" + shiftLbl + ")";
-                            segMessage = seg.serviceName + " — " + seg.techName + " works " + shiftLbl;
-                            conflictMessages.add(segMessage);
+                            blockBusyWindow = "Outside shift (" + shiftLbl + ")";
+                            blockMessage = combinedServiceNames + " — " + firstSeg.techName + " works " + shiftLbl;
+                            conflictMessages.add(blockMessage);
                             if (staffBookedDesc == null) {
-                                staffBookedDesc = seg.techName + " works " + shiftLbl;
+                                staffBookedDesc = firstSeg.techName + " works " + shiftLbl;
                             }
                         } else {
                             Optional<Appointment> conflictOpt = dayAppointments.stream()
-                                .filter(a -> a.getNailTech() != null &&
-                                        a.getNailTech().getId() != null &&
-                                        a.getNailTech().getId().equals(targetTid) &&
-                                        hasOverlapWithBuffer(a, segStart, segEnd, effectiveBuffer))
-                                .findFirst();
+                                    .filter(a -> a.getNailTech() != null &&
+                                            a.getNailTech().getId() != null &&
+                                            a.getNailTech().getId().equals(targetTid) &&
+                                            hasOverlapWithBuffer(a, blockStart, blockEnd, effectiveBuffer))
+                                    .findFirst();
 
-                        if (conflictOpt.isPresent()) {
-                            segAvailable = false;
-                            isAvailable = false;
-                            Appointment ca = conflictOpt.get();
-                            LocalDateTime caStart = ca.getAppointmentTime();
-                            int caDur = (ca.getService() != null && ca.getService().getDurationMinutes() != null)
-                                    ? ca.getService().getDurationMinutes() : 45;
-                            LocalDateTime caBusyEnd = caStart.plusMinutes(caDur + effectiveBuffer);
+                            if (conflictOpt.isPresent()) {
+                                blockAvailable = false;
+                                isAvailable = false;
+                                Appointment ca = conflictOpt.get();
+                                LocalDateTime caStart = ca.getAppointmentTime();
+                                int caDur = (ca.getService() != null && ca.getService().getDurationMinutes() != null)
+                                        ? ca.getService().getDurationMinutes() : 45;
+                                LocalDateTime caBusyEnd = caStart.plusMinutes(caDur + effectiveBuffer);
 
-                            // Follow consecutive chain to calculate true next open time
-                            LocalDateTime nextOpen = caBusyEnd;
-                            boolean chained = true;
-                            while (chained) {
-                                final LocalDateTime checkTime = nextOpen;
-                                Optional<Appointment> nextConflict = dayAppointments.stream()
-                                        .filter(a -> a.getNailTech() != null &&
-                                                a.getNailTech().getId() != null &&
-                                                a.getNailTech().getId().equals(targetTid))
-                                        .filter(a -> a.getAppointmentTime() != null &&
-                                                !a.getAppointmentTime().isAfter(checkTime) &&
-                                                a.getAppointmentTime().plusMinutes(
-                                                        (a.getService() != null && a.getService().getDurationMinutes() != null
-                                                                ? a.getService().getDurationMinutes() : 45) + effectiveBuffer
-                                                ).isAfter(checkTime))
-                                        .findFirst();
-                                if (nextConflict.isPresent()) {
-                                    Appointment nc = nextConflict.get();
-                                    int ncDur = (nc.getService() != null && nc.getService().getDurationMinutes() != null)
-                                            ? nc.getService().getDurationMinutes() : 45;
-                                    nextOpen = nc.getAppointmentTime().plusMinutes(ncDur + effectiveBuffer);
-                                } else {
-                                    chained = false;
+                                // Follow consecutive chain to calculate true next open time
+                                LocalDateTime nextOpen = caBusyEnd;
+                                boolean chained = true;
+                                while (chained) {
+                                    final LocalDateTime checkTime = nextOpen;
+                                    Optional<Appointment> nextConflict = dayAppointments.stream()
+                                            .filter(a -> a.getNailTech() != null &&
+                                                    a.getNailTech().getId() != null &&
+                                                    a.getNailTech().getId().equals(targetTid))
+                                            .filter(a -> a.getAppointmentTime() != null &&
+                                                    !a.getAppointmentTime().isAfter(checkTime) &&
+                                                    a.getAppointmentTime().plusMinutes(
+                                                            (a.getService() != null && a.getService().getDurationMinutes() != null
+                                                                    ? a.getService().getDurationMinutes() : 45) + effectiveBuffer
+                                                    ).isAfter(checkTime))
+                                            .findFirst();
+                                    if (nextConflict.isPresent()) {
+                                        Appointment nc = nextConflict.get();
+                                        int ncDur = (nc.getService() != null && nc.getService().getDurationMinutes() != null)
+                                                ? nc.getService().getDurationMinutes() : 45;
+                                        nextOpen = nc.getAppointmentTime().plusMinutes(ncDur + effectiveBuffer);
+                                    } else {
+                                        chained = false;
+                                    }
                                 }
-                            }
 
-                            segBusyWindow = formatTime12Hour(caStart) + " – " + formatTime12Hour(caBusyEnd);
-                            LocalDateTime nextOpenEnd = nextOpen.plusMinutes(segDur);
-                            boolean fitsToday = nextOpen.toLocalDate().equals(targetDate)
-                                    && !nextOpenEnd.toLocalTime().isAfter(LocalTime.of(19, 0))
-                                    && !nextOpen.toLocalTime().isAfter(LocalTime.of(18, 45))
-                                    && isWithinTechShift(targetTechObj, nextOpen, nextOpenEnd);
-                            segNextAvailable = fitsToday ? formatTime12Hour(nextOpen) : "Tomorrow";
+                                blockBusyWindow = formatTime12Hour(caStart) + " – " + formatTime12Hour(caBusyEnd);
+                                LocalDateTime nextOpenEnd = nextOpen.plusMinutes(groupDur);
+                                boolean fitsToday = nextOpen.toLocalDate().equals(targetDate)
+                                        && !nextOpenEnd.isAfter(hardFinishDateTime)
+                                        && (!enforceIntakeOnBlock || !nextOpen.isAfter(lastIntakeDateTime))
+                                        && isWithinTechShift(targetTechObj, nextOpen, nextOpenEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntakeOnBlock);
+                                blockNextAvailable = fitsToday ? formatTime12Hour(nextOpen) : "Tomorrow";
 
-                            // Format: "Pedicure — Staff A: Booked 3:00 PM – 4:15 PM (Next available: 4:15 PM)"
-                            segMessage = fitsToday
-                                    ? (seg.serviceName + " — " + seg.techName + ": Booked " + segBusyWindow + " (Next available: " + segNextAvailable + ")")
-                                    : (seg.serviceName + " — " + seg.techName + " is fully booked today (Next available: Tomorrow)");
-                            conflictMessages.add(segMessage);
-                            if (staffBookedDesc == null) {
-                                staffBookedDesc = seg.techName + " booked " + segBusyWindow;
+                                blockMessage = fitsToday
+                                        ? (combinedServiceNames + " — " + firstSeg.techName + ": Booked " + blockBusyWindow + " (Next available: " + blockNextAvailable + ")")
+                                        : (combinedServiceNames + " — " + firstSeg.techName + " is fully booked today (Next available: Tomorrow)");
+                                conflictMessages.add(blockMessage);
+                                if (staffBookedDesc == null) {
+                                    staffBookedDesc = firstSeg.techName + " booked " + blockBusyWindow;
+                                }
+                            } else {
+                                blockMessage = combinedServiceNames + " — " + firstSeg.techName + ": Available " + formatTime12Hour(blockStart) + " – " + formatTime12Hour(blockEnd);
                             }
-                        } else {
-                            segMessage = seg.serviceName + " — " + seg.techName + ": Available at " + formatTime12Hour(segStart);
                         }
-                    }
-                } else {
-                    // "Anyone Available": check if at least one qualified non-off technician is within shift and free
-                    boolean atLeastOneFree = !workingTenantTechs.isEmpty() && workingTenantTechs.stream().anyMatch(t ->
-                            isWithinTechShift(t, segStart, segEnd) &&
-                            dayAppointments.stream().noneMatch(a ->
-                                    a.getNailTech() != null &&
-                                    a.getNailTech().getId() != null &&
-                                    a.getNailTech().getId().equals(t.getId()) &&
-                                    hasOverlapWithBuffer(a, segStart, segEnd, effectiveBuffer)
-                            )
-                    );
-                    if (!atLeastOneFree) {
-                        segAvailable = false;
-                        isAvailable = false;
-                        segMessage = seg.serviceName + " — Anyone Available: All specialists " + (workingTenantTechs.isEmpty() ? "off" : "booked") + " at " + formatTime12Hour(segStart);
-                        conflictMessages.add(segMessage);
+                    } else {
+                        // "Anyone Available": check if at least one qualified non-off technician is within shift and free for this segment
+                        boolean atLeastOneFree = !workingTenantTechs.isEmpty() && workingTenantTechs.stream().anyMatch(t ->
+                                isWithinTechShift(t, blockStart, blockEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntakeOnBlock) &&
+                                dayAppointments.stream().noneMatch(a ->
+                                        a.getNailTech() != null &&
+                                        a.getNailTech().getId() != null &&
+                                        a.getNailTech().getId().equals(t.getId()) &&
+                                        hasOverlapWithBuffer(a, blockStart, blockEnd, effectiveBuffer)
+                                )
+                        );
+                        if (!atLeastOneFree) {
+                            blockAvailable = false;
+                            isAvailable = false;
+                            blockMessage = combinedServiceNames + " — Anyone Available: All specialists " + (workingTenantTechs.isEmpty() ? "off" : "booked") + " at " + formatTime12Hour(blockStart);
+                            conflictMessages.add(blockMessage);
                             if (staffBookedDesc == null) {
                                 staffBookedDesc = "All staff booked";
                             }
                         } else {
-                            segMessage = seg.serviceName + " — Anyone Available: Specialist available at " + formatTime12Hour(segStart);
+                            blockMessage = combinedServiceNames + " — Anyone Available: Specialist available " + formatTime12Hour(blockStart) + " – " + formatTime12Hour(blockEnd);
                         }
                     }
 
-                    Map<String, Object> segMap = new LinkedHashMap<>();
-                    segMap.put("serviceId", seg.serviceId);
-                    segMap.put("serviceName", seg.serviceName);
-                    segMap.put("techId", seg.techId);
-                    segMap.put("techName", seg.techName);
-                    segMap.put("windowStart", formatTime12Hour(segStart));
-                    segMap.put("windowEnd", formatTime12Hour(segEnd));
-                    segMap.put("available", segAvailable);
-                    segMap.put("busyWindow", segBusyWindow);
-                    segMap.put("nextAvailable", segNextAvailable);
-                    segMap.put("message", segMessage);
-                    staffBreakdown.add(segMap);
+                    // Emit merged block entry
+                    Map<String, Object> mergedBlockMap = new LinkedHashMap<>();
+                    mergedBlockMap.put("techId", firstSeg.techId);
+                    mergedBlockMap.put("techName", firstSeg.techName);
+                    mergedBlockMap.put("serviceNames", group.stream().map(s -> s.serviceName).collect(Collectors.toList()));
+                    mergedBlockMap.put("combinedLabel", combinedServiceNames);
+                    mergedBlockMap.put("durationMinutes", groupDur);
+                    mergedBlockMap.put("windowStart", formatTime12Hour(blockStart));
+                    mergedBlockMap.put("windowEnd", formatTime12Hour(blockEnd));
+                    mergedBlockMap.put("windowStart24", String.format("%02d:%02d:00", blockStart.getHour(), blockStart.getMinute()));
+                    mergedBlockMap.put("windowEnd24", String.format("%02d:%02d:00", blockEnd.getHour(), blockEnd.getMinute()));
+                    mergedBlockMap.put("merged", group.size() > 1);
+                    mergedBlockMap.put("available", blockAvailable);
+                    mergedBlocksOutput.add(mergedBlockMap);
+
+                    // Emit individual segment breakdown entries preserving exact sequential sub-windows
+                    LocalDateTime innerCursor = blockStart;
+                    for (ServiceSegmentConfig seg : group) {
+                        LocalDateTime segStart = innerCursor;
+                        LocalDateTime segEnd = segStart.plusMinutes(seg.durationMinutes);
+                        innerCursor = segEnd;
+
+                        Map<String, Object> segMap = new LinkedHashMap<>();
+                        segMap.put("serviceId", seg.serviceId);
+                        segMap.put("serviceName", seg.serviceName);
+                        segMap.put("durationMinutes", seg.durationMinutes);
+                        segMap.put("techId", seg.techId);
+                        segMap.put("techName", seg.techName);
+                        segMap.put("windowStart", formatTime12Hour(segStart));
+                        segMap.put("windowEnd", formatTime12Hour(segEnd));
+                        segMap.put("windowStart24", String.format("%02d:%02d:00", segStart.getHour(), segStart.getMinute()));
+                        segMap.put("windowEnd24", String.format("%02d:%02d:00", segEnd.getHour(), segEnd.getMinute()));
+                        segMap.put("available", blockAvailable);
+                        segMap.put("busyWindow", blockBusyWindow);
+                        segMap.put("nextAvailable", blockNextAvailable);
+                        segMap.put("message", blockMessage);
+                        staffBreakdown.add(segMap);
+                    }
+
+                    segCursor = blockEnd;
                 }
 
                 String conflictReason = null;
@@ -661,6 +726,9 @@ public class AppointmentController {
                 slot.put("bufferMinutes", effectiveBuffer);
                 slot.put("available", isAvailable);
                 slot.put("isPast", isPast);
+                slot.put("staffAssignmentMode", staffAssignmentMode);
+                slot.put("isMergedSameStaff", allSameSpecificStaff && isMultiSegment);
+                slot.put("mergedBlocks", mergedBlocksOutput);
                 slot.put("staffBreakdown", staffBreakdown);
                 if (staffBookedDesc != null) {
                     slot.put("staffBookedDesc", staffBookedDesc);
@@ -955,6 +1023,9 @@ public class AppointmentController {
         responseBody.put("closingGraceMinutes", closingGraceMins);
         responseBody.put("lastIntakeBeforeCloseMinutes", lastIntakeBeforeCloseMins);
         responseBody.put("lastIntakeTime", lastIntakeDateTime.toLocalTime().toString());
+        responseBody.put("staffAssignmentMode", staffAssignmentMode);
+        responseBody.put("allSameStaff", allSameSpecificStaff);
+        responseBody.put("hasDifferentStaffPerService", hasDifferentStaffPerService);
         if (earliestSlot != null) {
             responseBody.put("earliestAvailableSlot", earliestSlot);
         }
@@ -1127,6 +1198,10 @@ public class AppointmentController {
     }
 
     private boolean isWithinTechShift(UserEntity tech, LocalDateTime slotStart, LocalDateTime slotEnd, int closingGraceMinutes, int lastIntakeBeforeCloseMinutes) {
+        return isWithinTechShift(tech, slotStart, slotEnd, closingGraceMinutes, lastIntakeBeforeCloseMinutes, true);
+    }
+
+    private boolean isWithinTechShift(UserEntity tech, LocalDateTime slotStart, LocalDateTime slotEnd, int closingGraceMinutes, int lastIntakeBeforeCloseMinutes, boolean enforceLastIntake) {
         if (slotStart == null || slotEnd == null) return true;
         String startStr = tech != null ? tech.getShiftStartTime() : null;
         String endStr = tech != null ? tech.getShiftEndTime() : null;
@@ -1141,7 +1216,7 @@ public class AppointmentController {
             LocalTime reqStart = slotStart.toLocalTime();
             LocalTime reqEnd = slotEnd.toLocalTime();
             if (!slotEnd.toLocalDate().equals(slotStart.toLocalDate())) return false;
-            if (reqStart.isAfter(latestIntake)) return false;
+            if (enforceLastIntake && reqStart.isAfter(latestIntake)) return false;
             return !reqStart.isBefore(shiftStart) && !reqEnd.isAfter(hardEnd);
         } catch (Exception ignored) {
             return true;
@@ -1173,7 +1248,8 @@ public class AppointmentController {
         if (techId == null) return false;
         if (dbAppts != null) {
             boolean conflict = dbAppts.stream()
-                    .filter(a -> a.getStatus() != Appointment.AppointmentStatus.CANCELLED)
+                    .filter(a -> a.getStatus() != Appointment.AppointmentStatus.CANCELLED
+                            && a.getStatus() != Appointment.AppointmentStatus.NO_SHOW)
                     .filter(a -> a.getNailTech() != null && techId.equals(a.getNailTech().getId()))
                     .anyMatch(a -> hasOverlapWithBuffer(a, start, end, bufferMinutes));
             if (conflict) return true;
@@ -1181,7 +1257,8 @@ public class AppointmentController {
         if (batchAppts != null) {
             // Buffer is 0 for batch appointments (sequential services within the same customer visit)
             return batchAppts.stream()
-                    .filter(a -> a.getStatus() != Appointment.AppointmentStatus.CANCELLED)
+                    .filter(a -> a.getStatus() != Appointment.AppointmentStatus.CANCELLED
+                            && a.getStatus() != Appointment.AppointmentStatus.NO_SHOW)
                     .filter(a -> a.getNailTech() != null && techId.equals(a.getNailTech().getId()))
                     .anyMatch(a -> hasOverlapWithBuffer(a, start, end, 0));
         }
@@ -1304,8 +1381,13 @@ public class AppointmentController {
 
             List<Appointment> savedAppointments = new ArrayList<>();
             List<Map<String, Object>> guestReceipts = new ArrayList<>();
+            List<Map<String, Object>> responseLineItems = new ArrayList<>();
             BigDecimal grandTotal = BigDecimal.ZERO;
             int totalDurationMinutes = 0;
+
+            int[] tenantCutoffs = resolveClosingCutoffs(tenantId);
+            int closingGraceMins = tenantCutoffs[0];
+            int lastIntakeBeforeCloseMins = tenantCutoffs[1];
 
             List<Appointment> dayAppts = appointmentRepository.findByTenantIdAndAppointmentTimeBetween(
                     tenantId,
@@ -1315,6 +1397,25 @@ public class AppointmentController {
             if (dayAppts == null) {
                 dayAppts = Collections.emptyList();
             }
+
+            // Two-phase atomic validation: plan and validate ALL guest service line items before persisting ANY row,
+            // merging adjacent segments for the same technician (Scenario A) while checking different technicians
+            // strictly on their own sub-windows (Scenario B).
+            class PlannedBookingLine {
+                int guestNumber;
+                BookingRequestDto.GuestBookingItem guest;
+                Customer guestCustomer;
+                ServiceEntity service;
+                UserEntity nailTech;
+                LocalDateTime startTime;
+                LocalDateTime endTime;
+                int durationMinutes;
+                boolean bookedAsAnyoneAvailable;
+                String formattedNotes;
+            }
+
+            List<PlannedBookingLine> allPlannedLines = new ArrayList<>();
+            List<Appointment> simulatedBatchAppts = new ArrayList<>();
 
             for (int i = 0; i < guestItems.size(); i++) {
                 BookingRequestDto.GuestBookingItem guest = guestItems.get(i);
@@ -1361,6 +1462,7 @@ public class AppointmentController {
                 );
 
                 LocalDateTime currentServiceStart = bookingRequest.getAppointmentTime();
+                List<PlannedBookingLine> guestPlannedLines = new ArrayList<>();
 
                 for (ServiceEntity srv : guestServices) {
                     int totalSrvDuration = (srv.getDurationMinutes() != null && srv.getDurationMinutes() > 0) ? srv.getDurationMinutes() : 45;
@@ -1407,11 +1509,6 @@ public class AppointmentController {
                             }
                         }
 
-                        Appointment appt = new Appointment();
-                        appt.setTenantId(tenantId);
-                        appt.setCustomerName(guest.getCustomerName().trim());
-                        appt.setCustomerEmail(guest.getCustomerEmail() != null ? guest.getCustomerEmail().trim() : "");
-                        appt.setCustomerPhone(guest.getCustomerPhone().trim());
                         // Resolve per-service (or per-combo-part) time slot if provided
                         LocalDateTime serviceApptTime = currentServiceStart;
                         if (timeSlots != null && !srvKey.isEmpty()) {
@@ -1428,17 +1525,6 @@ public class AppointmentController {
                                 }
                             }
                         }
-                        appt.setAppointmentTime(serviceApptTime);
-                        appt.setStationPreference(bookingRequest.getStationPreference());
-                        appt.setCancellationToken(UUID.randomUUID().toString());
-                        if (guestCustomer != null) {
-                            if (guestCustomer.getMedicalFlags() != null && !guestCustomer.getMedicalFlags().isBlank()) {
-                                appt.setMedicalFlags(guestCustomer.getMedicalFlags());
-                            }
-                            if (guestCustomer.getColorFormula() != null && !guestCustomer.getColorFormula().isBlank()) {
-                                appt.setColorFormula(guestCustomer.getColorFormula());
-                            }
-                        }
 
                         // Check if per-service (or per-combo-part) staff selection was assigned
                         UserEntity serviceSpecificTech = resolvedTech;
@@ -1448,60 +1534,12 @@ public class AppointmentController {
                                 if (assignedTechId != null && assignedTechId > 0) {
                                     serviceSpecificTech = userRepository.findByTenantIdAndId(tenantId, assignedTechId).orElse(null);
                                 } else {
-                                    // Explicitly unassigned or "Anyone Available" for this service/part
                                     serviceSpecificTech = null;
                                 }
                             }
                         }
 
-                        LocalDateTime serviceSlotEnd = serviceApptTime.plusMinutes(srvDuration);
-
-                        // Conflict & Overbooking check
                         boolean bookedAsAnyoneAvailable = (serviceSpecificTech == null && !Boolean.TRUE.equals(bookingRequest.getManualOverride()));
-                        if (!Boolean.TRUE.equals(bookingRequest.getManualOverride())) {
-                            if (serviceSpecificTech != null && serviceSpecificTech.getId() != null) {
-                                Long checkTechId = serviceSpecificTech.getId();
-                                if (staffDayOffRepository != null && staffDayOffRepository.existsByTenantIdAndStaffIdAndOffDate(tenantId, checkTechId, serviceApptTime.toLocalDate())) {
-                                    String tName = (serviceSpecificTech.getName() != null && !serviceSpecificTech.getName().isBlank()) ? serviceSpecificTech.getName() : "Selected specialist";
-                                    return ResponseEntity.badRequest().body(Map.of("message", tName + " is off on this date. Please choose another specialist or Anyone Available."));
-                                }
-                                if (!isWithinTechShift(serviceSpecificTech, serviceApptTime, serviceSlotEnd)) {
-                                    String tName = (serviceSpecificTech.getName() != null && !serviceSpecificTech.getName().isBlank()) ? serviceSpecificTech.getName() : "Selected specialist";
-                                    return ResponseEntity.badRequest().body(Map.of("message", tName + " works " + formatShiftRange(serviceSpecificTech) + ". Please choose a time inside their shift or Anyone Available."));
-                                }
-                                boolean hasConf = isTechBusyAtWindow(checkTechId, serviceApptTime, serviceSlotEnd, 15, dayAppts, savedAppointments);
-                                if (hasConf) {
-                                    String tName = serviceSpecificTech.getName() != null ? serviceSpecificTech.getName() : "Selected specialist";
-                                    return ResponseEntity.status(HttpStatus.CONFLICT)
-                                            .body(Map.of("message", tName + " is already booked at " + formatTime12Hour(serviceApptTime) + ". Please choose another time or specialist."));
-                                }
-                            } else if (!tenantTechs.isEmpty()) {
-                                // Anyone Available mode: find a free specialist who is within shift, not booked, and NOT off
-                                UserEntity freeTech = null;
-                                for (UserEntity tech : tenantTechs) {
-                                    if (tech.getId() == null) continue;
-                                    if (staffDayOffRepository != null && staffDayOffRepository.existsByTenantIdAndStaffIdAndOffDate(tenantId, tech.getId(), serviceApptTime.toLocalDate())) {
-                                        continue;
-                                    }
-                                    if (!isWithinTechShift(tech, serviceApptTime, serviceSlotEnd)) {
-                                        continue;
-                                    }
-                                    boolean busy = isTechBusyAtWindow(tech.getId(), serviceApptTime, serviceSlotEnd, 15, dayAppts, savedAppointments);
-                                    if (!busy) {
-                                        freeTech = tech;
-                                        break;
-                                    }
-                                }
-                                if (freeTech == null) {
-                                    return ResponseEntity.status(HttpStatus.CONFLICT)
-                                            .body(Map.of("message", "All specialists are booked for " + srv.getName() + " at " + formatTime12Hour(serviceApptTime) + ". Please choose another time."));
-                                }
-                                serviceSpecificTech = freeTech;
-                            }
-                        }
-
-                        appt.setNailTech(serviceSpecificTech);
-                        appt.setService(srv);
 
                         String baseNotes = guest.getNotes() != null ? guest.getNotes().trim() : "";
                         String formattedNotes = baseNotes;
@@ -1515,33 +1553,128 @@ public class AppointmentController {
                         if (bookedAsAnyoneAvailable && !formattedNotes.contains("[ANYONE AVAILABLE]")) {
                             formattedNotes = formattedNotes.isEmpty() ? "[ANYONE AVAILABLE]" : "[ANYONE AVAILABLE] " + formattedNotes;
                         }
-                        appt.setNotes(formattedNotes);
 
-                        Appointment saved = appointmentRepository.save(appt);
-                        savedAppointments.add(saved);
+                        PlannedBookingLine line = new PlannedBookingLine();
+                        line.guestNumber = guestNum;
+                        line.guest = guest;
+                        line.guestCustomer = guestCustomer;
+                        line.service = srv;
+                        line.nailTech = serviceSpecificTech;
+                        line.startTime = serviceApptTime;
+                        line.endTime = serviceApptTime.plusMinutes(srvDuration);
+                        line.durationMinutes = srvDuration;
+                        line.bookedAsAnyoneAvailable = bookedAsAnyoneAvailable;
+                        line.formattedNotes = formattedNotes;
+                        guestPlannedLines.add(line);
 
-                        // Advance sequential start time for the next service/part in this guest's visit
-                        currentServiceStart = serviceApptTime.plusMinutes(srvDuration);
+                        currentServiceStart = line.endTime;
+                    }
+                }
 
-                        if (auditService != null) {
-                            String performedBy = Boolean.TRUE.equals(bookingRequest.getManualOverride())
-                                    ? auditService.resolvePerformedBy("ADMIN")
-                                    : auditService.resolvePerformedBy("CUSTOMER");
-                            auditService.logActivity(
-                                    tenantId,
-                                    guestCustomer != null ? guestCustomer.getId() : null,
-                                    saved.getId(),
-                                    saved.getCustomerName(),
-                                    saved.getCustomerEmail(),
-                                    saved.getCustomerPhone(),
-                                    "BOOKED",
-                                    performedBy,
-                                    saved.getNotes()
-                            );
+                // Sort guest lines chronologically and ensure no two services for the same guest overlap each other
+                List<PlannedBookingLine> chronologicalGuestLines = new ArrayList<>(guestPlannedLines);
+                chronologicalGuestLines.sort(java.util.Comparator.comparing(l -> l.startTime));
+                for (int a = 0; a < chronologicalGuestLines.size(); a++) {
+                    for (int b = a + 1; b < chronologicalGuestLines.size(); b++) {
+                        PlannedBookingLine la = chronologicalGuestLines.get(a);
+                        PlannedBookingLine lb = chronologicalGuestLines.get(b);
+                        if (la.startTime.isBefore(lb.endTime) && lb.startTime.isBefore(la.endTime)) {
+                            return ResponseEntity.status(HttpStatus.CONFLICT)
+                                    .body(Map.of("message", label + " has overlapping service times (" + la.service.getName() + " and " + lb.service.getName() + "). Please choose non-overlapping slots."));
                         }
                     }
                 }
 
+                // Validate guest's planned lines: merge contiguous same-tech segments into a single continuous window (Scenario A),
+                // while validating different technicians strictly on their own sub-windows (Scenario B).
+                if (!Boolean.TRUE.equals(bookingRequest.getManualOverride())) {
+                    List<List<PlannedBookingLine>> contiguousTechBlocks = new ArrayList<>();
+                    for (PlannedBookingLine line : chronologicalGuestLines) {
+                        if (!contiguousTechBlocks.isEmpty()) {
+                            List<PlannedBookingLine> prevBlock = contiguousTechBlocks.get(contiguousTechBlocks.size() - 1);
+                            PlannedBookingLine prevLast = prevBlock.get(prevBlock.size() - 1);
+                            Long prevTid = prevLast.nailTech != null ? prevLast.nailTech.getId() : null;
+                            Long curTid = line.nailTech != null ? line.nailTech.getId() : null;
+                            if (prevTid != null && prevTid.equals(curTid) && prevLast.endTime.equals(line.startTime)) {
+                                prevBlock.add(line);
+                                continue;
+                            }
+                        }
+                        List<PlannedBookingLine> newBlock = new ArrayList<>();
+                        newBlock.add(line);
+                        contiguousTechBlocks.add(newBlock);
+                    }
+
+                    LocalDateTime guestEarliestStart = chronologicalGuestLines.isEmpty() ? bookingRequest.getAppointmentTime() : chronologicalGuestLines.get(0).startTime;
+
+                    for (List<PlannedBookingLine> block : contiguousTechBlocks) {
+                        PlannedBookingLine firstLine = block.get(0);
+                        PlannedBookingLine lastLine = block.get(block.size() - 1);
+                        LocalDateTime blockStart = firstLine.startTime;
+                        LocalDateTime blockEnd = lastLine.endTime;
+                        // Enforce last-intake rule on the guest's arrival (or standalone non-adjacent blocks),
+                        // while allowing immediate back-to-back continuation segments that finish before the closing grace deadline.
+                        boolean isImmediateContinuation = blockStart.isAfter(guestEarliestStart)
+                                && chronologicalGuestLines.stream().anyMatch(prev -> prev.endTime.equals(blockStart));
+                        boolean enforceIntake = !isImmediateContinuation;
+
+                        if (firstLine.nailTech != null && firstLine.nailTech.getId() != null) {
+                            UserEntity blockTech = firstLine.nailTech;
+                            Long checkTechId = blockTech.getId();
+                            String tName = (blockTech.getName() != null && !blockTech.getName().isBlank()) ? blockTech.getName() : "Selected specialist";
+
+                            if (staffDayOffRepository != null && staffDayOffRepository.existsByTenantIdAndStaffIdAndOffDate(tenantId, checkTechId, blockStart.toLocalDate())) {
+                                return ResponseEntity.badRequest().body(Map.of("message", tName + " is off on this date. Please choose another specialist or Anyone Available."));
+                            }
+                            if (!isWithinTechShift(blockTech, blockStart, blockEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntake)) {
+                                return ResponseEntity.badRequest().body(Map.of("message", tName + " works " + formatShiftRange(blockTech) + ". Please choose a time inside their shift or Anyone Available."));
+                            }
+                            boolean hasConf = isTechBusyAtWindow(checkTechId, blockStart, blockEnd, 15, dayAppts, simulatedBatchAppts);
+                            if (hasConf) {
+                                return ResponseEntity.status(HttpStatus.CONFLICT)
+                                        .body(Map.of("message", tName + " is already booked at " + formatTime12Hour(blockStart) + ". Please choose another time or specialist."));
+                            }
+                        } else if (!tenantTechs.isEmpty()) {
+                            // Anyone Available mode: find a free specialist for this exact sub-window
+                            UserEntity freeTech = null;
+                            for (UserEntity tech : tenantTechs) {
+                                if (tech.getId() == null) continue;
+                                if (staffDayOffRepository != null && staffDayOffRepository.existsByTenantIdAndStaffIdAndOffDate(tenantId, tech.getId(), blockStart.toLocalDate())) {
+                                    continue;
+                                }
+                                if (!isWithinTechShift(tech, blockStart, blockEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntake)) {
+                                    continue;
+                                }
+                                boolean busy = isTechBusyAtWindow(tech.getId(), blockStart, blockEnd, 15, dayAppts, simulatedBatchAppts);
+                                if (!busy) {
+                                    freeTech = tech;
+                                    break;
+                                }
+                            }
+                            if (freeTech == null) {
+                                return ResponseEntity.status(HttpStatus.CONFLICT)
+                                        .body(Map.of("message", "All specialists are booked for " + firstLine.service.getName() + " at " + formatTime12Hour(blockStart) + ". Please choose another time."));
+                            }
+                            for (PlannedBookingLine bl : block) {
+                                bl.nailTech = freeTech;
+                            }
+                        }
+
+                        // Record simulated batch appointments for cross-guest / subsequent block conflict checks
+                        for (PlannedBookingLine bl : block) {
+                            Appointment sim = new Appointment();
+                            sim.setAppointmentTime(bl.startTime);
+                            sim.setNailTech(bl.nailTech);
+                            ServiceEntity durSrv = new ServiceEntity();
+                            durSrv.setDurationMinutes(bl.durationMinutes);
+                            sim.setService(durSrv);
+                            sim.setStatus(Appointment.AppointmentStatus.PENDING);
+                            simulatedBatchAppts.add(sim);
+                        }
+                    }
+                }
+
+                allPlannedLines.addAll(guestPlannedLines);
                 grandTotal = grandTotal.add(guestSubtotal);
                 totalDurationMinutes += guestDuration;
 
@@ -1557,19 +1690,82 @@ public class AppointmentController {
                 guestReceipts.add(guestSummary);
             }
 
-            LocalDateTime estimatedEndTime = bookingRequest.getAppointmentTime().plusMinutes(Math.max(15, totalDurationMinutes));
+            // Phase 2: All validations passed — persist every service line item with its exact startTime and staffId
+            for (PlannedBookingLine line : allPlannedLines) {
+                Appointment appt = new Appointment();
+                appt.setTenantId(tenantId);
+                appt.setCustomerName(line.guest.getCustomerName().trim());
+                appt.setCustomerEmail(line.guest.getCustomerEmail() != null ? line.guest.getCustomerEmail().trim() : "");
+                appt.setCustomerPhone(line.guest.getCustomerPhone().trim());
+                appt.setAppointmentTime(line.startTime);
+                appt.setStationPreference(bookingRequest.getStationPreference());
+                appt.setCancellationToken(UUID.randomUUID().toString());
+                if (line.guestCustomer != null) {
+                    if (line.guestCustomer.getMedicalFlags() != null && !line.guestCustomer.getMedicalFlags().isBlank()) {
+                        appt.setMedicalFlags(line.guestCustomer.getMedicalFlags());
+                    }
+                    if (line.guestCustomer.getColorFormula() != null && !line.guestCustomer.getColorFormula().isBlank()) {
+                        appt.setColorFormula(line.guestCustomer.getColorFormula());
+                    }
+                }
+                appt.setNailTech(line.nailTech);
+                appt.setService(line.service);
+                appt.setNotes(line.formattedNotes);
+
+                Appointment saved = appointmentRepository.save(appt);
+                savedAppointments.add(saved);
+
+                Map<String, Object> lineItemMap = new LinkedHashMap<>();
+                lineItemMap.put("appointmentId", saved.getId());
+                lineItemMap.put("guestNumber", line.guestNumber);
+                lineItemMap.put("serviceId", line.service != null ? line.service.getId() : null);
+                lineItemMap.put("serviceName", line.service != null ? line.service.getName() : null);
+                lineItemMap.put("staffId", line.nailTech != null ? line.nailTech.getId() : null);
+                lineItemMap.put("staffName", line.nailTech != null ? (line.nailTech.getName() != null ? line.nailTech.getName() : line.nailTech.getUsername()) : "Anyone Available");
+                lineItemMap.put("startTime", line.startTime.toString());
+                lineItemMap.put("endTime", line.endTime.toString());
+                lineItemMap.put("durationMinutes", line.durationMinutes);
+                responseLineItems.add(lineItemMap);
+
+                if (auditService != null) {
+                    String performedBy = Boolean.TRUE.equals(bookingRequest.getManualOverride())
+                            ? auditService.resolvePerformedBy("ADMIN")
+                            : auditService.resolvePerformedBy("CUSTOMER");
+                    auditService.logActivity(
+                            tenantId,
+                            line.guestCustomer != null ? line.guestCustomer.getId() : null,
+                            saved.getId(),
+                            saved.getCustomerName(),
+                            saved.getCustomerEmail(),
+                            saved.getCustomerPhone(),
+                            "BOOKED",
+                            performedBy,
+                            saved.getNotes()
+                    );
+                }
+            }
+
+            LocalDateTime earliestStartTime = allPlannedLines.stream()
+                    .map(l -> l.startTime)
+                    .min(LocalDateTime::compareTo)
+                    .orElse(bookingRequest.getAppointmentTime());
+            LocalDateTime latestEndTime = allPlannedLines.stream()
+                    .map(l -> l.endTime)
+                    .max(LocalDateTime::compareTo)
+                    .orElse(bookingRequest.getAppointmentTime().plusMinutes(Math.max(15, totalDurationMinutes)));
             Map<String, Object> responseBody = new LinkedHashMap<>();
             Appointment primary = savedAppointments.isEmpty() ? null : savedAppointments.get(0);
             responseBody.put("id", primary != null ? primary.getId() : null);
             responseBody.put("cancellationToken", primary != null ? primary.getCancellationToken() : null);
             responseBody.put("tenantId", tenantId);
-            responseBody.put("appointmentTime", bookingRequest.getAppointmentTime());
-            responseBody.put("estimatedEndTime", estimatedEndTime.toString());
+            responseBody.put("appointmentTime", earliestStartTime);
+            responseBody.put("estimatedEndTime", latestEndTime.toString());
             responseBody.put("stationPreference", bookingRequest.getStationPreference());
             responseBody.put("nailTech", resolvedTech);
             responseBody.put("guests", guestReceipts);
             responseBody.put("grandTotal", grandTotal);
             responseBody.put("totalDurationMinutes", totalDurationMinutes);
+            responseBody.put("lineItems", responseLineItems);
             responseBody.put("appointments", savedAppointments);
 
             if (notificationService != null) {

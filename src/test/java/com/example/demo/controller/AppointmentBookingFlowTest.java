@@ -1512,4 +1512,263 @@ class AppointmentBookingFlowTest {
         // Atomic validation MUST prevent saving Tony's Service 1 as an orphan!
         verify(appointmentRepository, org.mockito.Mockito.never()).save(any(Appointment.class));
     }
+
+    @Test
+    void testParallelGroupAvailability_AnyoneAvailableRequiresDistinctTechnicians() throws Exception {
+        UserEntity tony = new UserEntity();
+        tony.setId(7L);
+        tony.setName("Tony");
+        tony.setTenantId("default");
+
+        UserEntity jenny = new UserEntity();
+        jenny.setId(8L);
+        jenny.setName("Jenny");
+        jenny.setTenantId("default");
+
+        ServiceEntity mani = new ServiceEntity("default", "Manicure", "Mani", new BigDecimal("30.00"), 45);
+        mani.setId(101L);
+
+        // Tony is booked 3:00 PM - 3:45 PM (+15m buffer = 4:00 PM), so ONLY 1 tech (Jenny) is free at 3:00 PM.
+        // At 4:00 PM, BOTH Tony and Jenny are free!
+        Appointment tonyAt3pm = new Appointment();
+        tonyAt3pm.setId(810L);
+        tonyAt3pm.setTenantId("default");
+        tonyAt3pm.setNailTech(tony);
+        tonyAt3pm.setService(mani);
+        tonyAt3pm.setAppointmentTime(LocalDateTime.of(2026, 12, 5, 15, 0));
+        tonyAt3pm.setStatus(Appointment.AppointmentStatus.CONFIRMED);
+
+        when(userRepository.findAllByTenantIdAndRole("default", "ROLE_NAIL_TECH")).thenReturn(List.of(tony, jenny));
+        when(appointmentRepository.findByTenantIdAndAppointmentTimeBetween(
+                eq("default"), any(LocalDateTime.class), any(LocalDateTime.class)
+        )).thenReturn(List.of(tonyAt3pm));
+
+        mockMvc.perform(get("/api/appointments/available-slots")
+                        .header("X-Tenant-ID", "default")
+                        .param("date", "2026-12-05")
+                        .param("durationMinutes", "60")
+                        .param("bufferMinutes", "15")
+                        .param("guestCount", "2")
+                        .param("guestDurations", "45,60")
+                        .param("guestTechIds", "0,0")
+                        .param("clientNow", "2026-12-05T09:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isGroupBooking").value(true))
+                .andExpect(jsonPath("$.guestCount").value(2))
+                // 3:00 PM has only 1 free tech -> MUST be unavailable for 2 guests (never double-count Jenny!)
+                .andExpect(jsonPath("$.availableSlots[?(@.value=='15:00:00')].available").value(org.hamcrest.Matchers.contains(false)))
+                // 4:00 PM has 2 distinct free techs (Tony & Jenny) -> MUST be available!
+                .andExpect(jsonPath("$.availableSlots[?(@.value=='16:00:00')].available").value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(jsonPath("$.availableSlots[?(@.value=='16:00:00')].timeRangeLabel").value(org.hamcrest.Matchers.contains("4:00 PM – 5:00 PM")));
+    }
+
+    @Test
+    void testParallelGroupAvailabilityAndBooking_SpecificTechsRunInParallelWithSharedGroupId() throws Exception {
+        UserEntity tony = new UserEntity();
+        tony.setId(7L);
+        tony.setName("Tony");
+        tony.setTenantId("default");
+
+        UserEntity jenny = new UserEntity();
+        jenny.setId(8L);
+        jenny.setName("Jenny");
+        jenny.setTenantId("default");
+
+        ServiceEntity mani = new ServiceEntity("default", "Manicure", "Mani", new BigDecimal("35.00"), 45);
+        mani.setId(101L);
+        ServiceEntity pedi = new ServiceEntity("default", "Pedicure", "Pedi", new BigDecimal("50.00"), 60);
+        pedi.setId(102L);
+
+        when(userRepository.findAllByTenantIdAndRole("default", "ROLE_NAIL_TECH")).thenReturn(List.of(tony, jenny));
+        when(userRepository.findByTenantIdAndId("default", 7L)).thenReturn(Optional.of(tony));
+        when(userRepository.findByTenantIdAndId("default", 8L)).thenReturn(Optional.of(jenny));
+        when(serviceRepository.findByTenantIdAndId("default", 101L)).thenReturn(Optional.of(mani));
+        when(serviceRepository.findByTenantIdAndId("default", 102L)).thenReturn(Optional.of(pedi));
+        when(appointmentRepository.findByTenantIdAndAppointmentTimeBetween(
+                eq("default"), any(LocalDateTime.class), any(LocalDateTime.class)
+        )).thenReturn(Collections.emptyList());
+
+        // 1. Parallel availability check for Guest 1 (Tony 45m) + Guest 2 (Jenny 60m)
+        mockMvc.perform(get("/api/appointments/available-slots")
+                        .header("X-Tenant-ID", "default")
+                        .param("date", "2026-12-05")
+                        .param("guestCount", "2")
+                        .param("guestDurations", "45,60")
+                        .param("guestTechIds", "7,8")
+                        .param("clientNow", "2026-12-05T09:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isGroupBooking").value(true))
+                .andExpect(jsonPath("$.availableSlots[?(@.value=='15:00:00')].available").value(org.hamcrest.Matchers.contains(true)))
+                .andExpect(jsonPath("$.availableSlots[?(@.value=='15:00:00')].parallelGuestBreakdown[0].techName").value(org.hamcrest.Matchers.contains("Tony")))
+                .andExpect(jsonPath("$.availableSlots[?(@.value=='15:00:00')].parallelGuestBreakdown[1].techName").value(org.hamcrest.Matchers.contains("Jenny")));
+
+        // 2. Atomic parallel group booking creation
+        List<Appointment> savedList = new ArrayList<>();
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment a = inv.getArgument(0);
+            a.setId((long) (990 + savedList.size()));
+            savedList.add(a);
+            return a;
+        });
+
+        String payload = """
+                {
+                  "appointmentTime": "2026-12-05T15:00:00",
+                  "customerName": "Guest One",
+                  "customerPhone": "(555) 111-2222",
+                  "customerEmail": "g1@example.com",
+                  "guests": [
+                    {
+                      "guestNumber": 1,
+                      "customerName": "Guest One",
+                      "customerPhone": "(555) 111-2222",
+                      "customerEmail": "g1@example.com",
+                      "serviceIds": [101],
+                      "serviceStaffAssignments": { "101": 7 },
+                      "serviceTimeSlots": { "101": "15:00:00" }
+                    },
+                    {
+                      "guestNumber": 2,
+                      "customerName": "Guest Two",
+                      "customerPhone": "(555) 333-4444",
+                      "customerEmail": "g2@example.com",
+                      "serviceIds": [102],
+                      "serviceStaffAssignments": { "102": 8 },
+                      "serviceTimeSlots": { "102": "15:00:00" }
+                    }
+                  ]
+                }
+                """;
+
+        mockMvc.perform(post("/api/bookings")
+                        .header("X-Tenant-ID", "default")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groupBookingId").isNotEmpty())
+                .andExpect(jsonPath("$.guestCount").value(2))
+                .andExpect(jsonPath("$.lineItems.length()").value(2))
+                .andExpect(jsonPath("$.lineItems[0].staffId").value(7))
+                .andExpect(jsonPath("$.lineItems[0].groupGuestIndex").value(1))
+                .andExpect(jsonPath("$.lineItems[0].groupGuestCount").value(2))
+                .andExpect(jsonPath("$.lineItems[1].staffId").value(8))
+                .andExpect(jsonPath("$.lineItems[1].groupGuestIndex").value(2))
+                .andExpect(jsonPath("$.lineItems[1].groupGuestCount").value(2));
+
+        org.junit.jupiter.api.Assertions.assertEquals(2, savedList.size());
+        org.junit.jupiter.api.Assertions.assertNotNull(savedList.get(0).getGroupBookingId());
+        org.junit.jupiter.api.Assertions.assertEquals(savedList.get(0).getGroupBookingId(), savedList.get(1).getGroupBookingId());
+        org.junit.jupiter.api.Assertions.assertEquals(LocalDateTime.of(2026, 12, 5, 15, 0), savedList.get(0).getAppointmentTime());
+        org.junit.jupiter.api.Assertions.assertEquals(LocalDateTime.of(2026, 12, 5, 15, 0), savedList.get(1).getAppointmentTime());
+    }
+
+    @Test
+    void testParallelGroupBooking_SpecificFirstAssignmentAndZeroOrphansOnSameTechConflict() throws Exception {
+        UserEntity jenny = new UserEntity();
+        jenny.setId(8L);
+        jenny.setName("Jenny");
+        jenny.setTenantId("default");
+
+        UserEntity tony = new UserEntity();
+        tony.setId(7L);
+        tony.setName("Tony");
+        tony.setTenantId("default");
+
+        ServiceEntity mani = new ServiceEntity("default", "Manicure", "Mani", new BigDecimal("35.00"), 45);
+        mani.setId(101L);
+
+        // Jenny is listed FIRST in tenantTechs, yet Guest 1 = Anyone Available and Guest 2 = Jenny (specific).
+        // Specific Guest 2 MUST claim Jenny first so Guest 1 gets Tony cleanly!
+        when(userRepository.findAllByTenantIdAndRole("default", "ROLE_NAIL_TECH")).thenReturn(List.of(jenny, tony));
+        when(userRepository.findByTenantIdAndId("default", 8L)).thenReturn(Optional.of(jenny));
+        when(userRepository.findByTenantIdAndId("default", 7L)).thenReturn(Optional.of(tony));
+        when(serviceRepository.findByTenantIdAndId("default", 101L)).thenReturn(Optional.of(mani));
+        when(appointmentRepository.findByTenantIdAndAppointmentTimeBetween(
+                eq("default"), any(LocalDateTime.class), any(LocalDateTime.class)
+        )).thenReturn(Collections.emptyList());
+
+        List<Appointment> savedList = new ArrayList<>();
+        when(appointmentRepository.save(any(Appointment.class))).thenAnswer(inv -> {
+            Appointment a = inv.getArgument(0);
+            a.setId((long) (995 + savedList.size()));
+            savedList.add(a);
+            return a;
+        });
+
+        String mixedPayload = """
+                {
+                  "appointmentTime": "2026-12-05T15:00:00",
+                  "customerName": "Guest One",
+                  "customerPhone": "(555) 111-2222",
+                  "customerEmail": "g1@example.com",
+                  "guests": [
+                    {
+                      "guestNumber": 1,
+                      "customerName": "Guest One",
+                      "customerPhone": "(555) 111-2222",
+                      "customerEmail": "g1@example.com",
+                      "serviceIds": [101],
+                      "serviceStaffAssignments": { "101": null },
+                      "serviceTimeSlots": { "101": "15:00:00" }
+                    },
+                    {
+                      "guestNumber": 2,
+                      "customerName": "Guest Two",
+                      "customerPhone": "(555) 333-4444",
+                      "customerEmail": "g2@example.com",
+                      "serviceIds": [101],
+                      "serviceStaffAssignments": { "101": 8 },
+                      "serviceTimeSlots": { "101": "15:00:00" }
+                    }
+                  ]
+                }
+                """;
+
+        mockMvc.perform(post("/api/bookings")
+                        .header("X-Tenant-ID", "default")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mixedPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lineItems[0].staffId").value(7))
+                .andExpect(jsonPath("$.lineItems[1].staffId").value(8));
+
+        // Part B: Attempting to assign BOTH Guest 1 and Guest 2 to Tony at 3:00 PM MUST return 409 Conflict with zero new saves
+        int savedBeforeConflict = savedList.size();
+        String conflictPayload = """
+                {
+                  "appointmentTime": "2026-12-05T15:00:00",
+                  "customerName": "Guest One",
+                  "customerPhone": "(555) 111-2222",
+                  "customerEmail": "g1@example.com",
+                  "guests": [
+                    {
+                      "guestNumber": 1,
+                      "customerName": "Guest One",
+                      "customerPhone": "(555) 111-2222",
+                      "customerEmail": "g1@example.com",
+                      "serviceIds": [101],
+                      "serviceStaffAssignments": { "101": 7 },
+                      "serviceTimeSlots": { "101": "15:00:00" }
+                    },
+                    {
+                      "guestNumber": 2,
+                      "customerName": "Guest Two",
+                      "customerPhone": "(555) 333-4444",
+                      "customerEmail": "g2@example.com",
+                      "serviceIds": [101],
+                      "serviceStaffAssignments": { "101": 7 },
+                      "serviceTimeSlots": { "101": "15:00:00" }
+                    }
+                  ]
+                }
+                """;
+
+        mockMvc.perform(post("/api/bookings")
+                        .header("X-Tenant-ID", "default")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(conflictPayload))
+                .andExpect(status().isConflict());
+
+        org.junit.jupiter.api.Assertions.assertEquals(savedBeforeConflict, savedList.size());
+    }
 }

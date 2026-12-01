@@ -2017,11 +2017,94 @@
         };
     }
 
+    function getOtherGuestsAssignedTechMap(excludeGuestIdx) {
+        const map = {};
+        const guests = Array.isArray(bookingState.guests) ? bookingState.guests : [];
+        guests.forEach((g, idx) => {
+            if (idx === excludeGuestIdx || !g) return;
+            const gNum = idx + 1;
+            if (g.selectedStaff && !g.selectedStaff.isAnyoneAvailable && g.selectedStaff.id && !isNaN(Number(g.selectedStaff.id))) {
+                map[Number(g.selectedStaff.id)] = gNum;
+            }
+            if (g.serviceStaffAssignments) {
+                Object.values(g.serviceStaffAssignments).forEach(tid => {
+                    if (tid != null && tid !== 'anyone' && !isNaN(Number(tid)) && Number(tid) > 0) {
+                        map[Number(tid)] = gNum;
+                    }
+                });
+            }
+        });
+        return map;
+    }
+
+    function getGuestLabelText(guestIdx, totalGuests) {
+        const num = guestIdx + 1;
+        if (totalGuests > 1) {
+            return num === 1 ? 'Guest 1 (You)' : `Guest ${num}`;
+        }
+        return `Guest ${num}`;
+    }
+
+    function getGuestAssignedTechIdForParallel(guest) {
+        if (!guest) return 0;
+        if (guest.selectedStaff && !guest.selectedStaff.isAnyoneAvailable && guest.selectedStaff.id && !isNaN(Number(guest.selectedStaff.id))) {
+            return Number(guest.selectedStaff.id);
+        }
+        if (guest.serviceStaffAssignments) {
+            const vals = Object.values(guest.serviceStaffAssignments)
+                .filter(v => v != null && v !== 'anyone' && !isNaN(Number(v)) && Number(v) > 0)
+                .map(Number);
+            if (vals.length > 0) return vals[0];
+        }
+        return 0;
+    }
+
+    function getGuestAssignedTechDisplayName(guest, slotBreakdownItem = null) {
+        if (slotBreakdownItem && slotBreakdownItem.techName) {
+            return slotBreakdownItem.techName;
+        }
+        const tid = getGuestAssignedTechIdForParallel(guest);
+        if (tid > 0) {
+            const found = (bookingState.staffList || []).find(t => Number(t.id) === tid);
+            if (found) return found.name || found.username;
+        }
+        if (guest && guest.selectedStaff && !guest.selectedStaff.isAnyoneAvailable && guest.selectedStaff.name) {
+            return guest.selectedStaff.name;
+        }
+        return 'Anyone Available';
+    }
+
     function updateSummaryTimeWindowDisplay() {
         const summaryTimeEl = document.getElementById('summaryTimeWindow');
         const selectedRangeBadge = document.getElementById('selectedTimeRangeDisplay');
         const dateVal = document.getElementById('appointmentDate') ? document.getElementById('appointmentDate').value : '';
         const slotVal = document.getElementById('appointmentTimeSlot') ? document.getElementById('appointmentTimeSlot').value : '';
+
+        // Parallel Multi-Guest Booking Summary ("3:00 PM – 4:00 PM • Guest 1 (You): Tony | Guest 2: Jenny")
+        if (Array.isArray(bookingState.guests) && bookingState.guests.length > 1 && slotVal) {
+            const maxDur = Math.max(...bookingState.guests.map(g => calculateGuestTotals(g).duration || 45), 15);
+            const overallRange = bookingState.selectedTimeRangeLabel || formatTime24ToRangeLabel(slotVal, maxDur);
+            const rawSlots = Array.isArray(bookingState.availableSlotsCache) ? bookingState.availableSlotsCache : [];
+            const matchedSlot = rawSlots.find(s => s && s.value === slotVal);
+            const parallelItems = (matchedSlot && Array.isArray(matchedSlot.parallelGuestBreakdown)) ? matchedSlot.parallelGuestBreakdown : [];
+
+            const guestSummaries = bookingState.guests.map((g, idx) => {
+                const gLabel = getGuestLabelText(idx, bookingState.guests.length);
+                const bItem = parallelItems.find(b => Number(b.guestNumber) === idx + 1) || null;
+                const techName = getGuestAssignedTechDisplayName(g, bItem);
+                return `${gLabel}: ${techName}`;
+            });
+
+            const combinedInline = `${overallRange} • ${guestSummaries.join(' | ')}`;
+            if (selectedRangeBadge) {
+                selectedRangeBadge.textContent = combinedInline;
+                selectedRangeBadge.classList.remove('d-none');
+            }
+            if (summaryTimeEl) {
+                summaryTimeEl.innerHTML = `${dateVal ? `<div class="small text-muted mb-1">${dateVal}</div>` : ''}<div class="small fw-bold text-pink">${combinedInline}</div>`;
+            }
+            return;
+        }
 
         const activeGuest = getActiveDetailsGuest();
         const activeGuestTotals = activeGuest ? calculateGuestTotals(activeGuest) : { duration: 45 };
@@ -2362,6 +2445,25 @@
         if (activeGuest) {
             activeGuest.selectedTimeSlot = cleanVal;
             activeGuest.selectedTimeRangeLabel = rangeLabel;
+        }
+        // In a parallel multi-guest booking, synchronize the chosen parallel start time across ALL guests!
+        if (Array.isArray(bookingState.guests) && bookingState.guests.length > 1) {
+            bookingState.guests.forEach(g => {
+                if (!g) return;
+                g.selectedTimeSlot = cleanVal;
+                g.selectedTimeRangeLabel = rangeLabel;
+                const expItems = expandGuestServicesForBooking(g.services || []);
+                if (!g.serviceTimeSlots) g.serviceTimeSlots = {};
+                let curMin = parseSlotToMinutes(cleanVal);
+                if (curMin !== null) {
+                    expItems.forEach(it => {
+                        const hh = String(Math.floor(curMin / 60)).padStart(2, '0');
+                        const mm = String(curMin % 60).padStart(2, '0');
+                        g.serviceTimeSlots[String(it.key)] = `${hh}:${mm}:00`;
+                        curMin += Number(it.durationMinutes || 45);
+                    });
+                }
+            });
         }
 
         document.querySelectorAll('#timeSlotsGrid .time-slot-card').forEach(card => {
@@ -2910,8 +3012,10 @@
         const apiResponse = bookingState.lastAvailabilityResponse;
         const servicesAvail = (apiResponse && Array.isArray(apiResponse.servicesAvailability)) ? apiResponse.servicesAvailability : [];
 
-        const isScenarioASameStaff = isMultiService && staffScenario.allSameStaff;
-        const isScenarioBDifferentStaff = isMultiService && staffScenario.hasDifferentStaff;
+        const isParallelGroup = Array.isArray(bookingState.guests) && bookingState.guests.length > 1
+            && Boolean(apiResponse && apiResponse.isGroupBooking);
+        const isScenarioASameStaff = !isParallelGroup && isMultiService && staffScenario.allSameStaff;
+        const isScenarioBDifferentStaff = !isParallelGroup && isMultiService && staffScenario.hasDifferentStaff;
 
         // 2. Render Single Service Status Notice if technician is booked at candidate slot
         renderSingleServiceStatusNotice(apiResponse, rawSlots);
@@ -2949,7 +3053,7 @@
                     reason = 'Passed';
                 }
             }
-            if (isAvailable && slot.value && otherGuestWindows.length > 0) {
+            if (isAvailable && slot.value && otherGuestWindows.length > 0 && !isParallelGroup) {
                 const sMin = parseSlotToMinutes(slot.value);
                 if (sMin !== null) {
                     if (isScenarioASameStaff && staffScenario.singleTechId) {
@@ -3015,8 +3119,13 @@
 
         bookingState.noBackToBackFallbackNotice = false;
 
-        // 1. Configure Combined vs. Per-Service mode cleanly per Scenario A / B
-        if (isScenarioASameStaff) {
+        // 1. Configure Combined vs. Per-Service mode cleanly per Parallel Group / Scenario A / Scenario B
+        if (isParallelGroup) {
+            bookingState.slotSelectionMode = 'combined';
+            if (modeSelector) modeSelector.style.display = 'none';
+            if (perContainer) perContainer.style.display = 'none';
+            if (combContainer) combContainer.style.display = 'block';
+        } else if (isScenarioASameStaff) {
             // Scenario A: Same technician for all services -> always use single continuous merged window
             bookingState.slotSelectionMode = 'combined';
             if (modeSelector) modeSelector.style.display = 'none';
@@ -3053,7 +3162,7 @@
 
         // Toggle responsive card grid density based on scenario
         grid.classList.toggle('merged-same-staff-grid', isScenarioASameStaff);
-        grid.classList.toggle('multi-staff-grid', isScenarioBDifferentStaff);
+        grid.classList.toggle('multi-staff-grid', isScenarioBDifferentStaff || isParallelGroup);
 
         if (visibleSlots.length === 0) {
             const separateFallbackBtn = (isMultiService && hasIndividualOpenSlotsForAllServices && !isScenarioASameStaff)
@@ -3095,10 +3204,26 @@
             card.setAttribute('data-slot-label', slot.label);
 
             // Build scenario-specific card body:
+            // - Parallel Group Booking (2+ guests together): "3:00 PM – 4:00 PM • Guest 1 (You): Tony | Guest 2: Jenny"
             // - Scenario A (same tech for all services): single merged continuous window card ("3:00 PM – 4:15 PM")
-            // - Scenario B (different techs per service): explicit per-service sequential breakdown ("3:00 PM – 3:30 PM: Manicure (Tony)" / "3:30 PM – 4:15 PM: Pedicure (Jenny)")
+            // - Scenario B (different techs per service): explicit per-service sequential breakdown
             let extraDetailHtml = '';
-            if (isScenarioASameStaff) {
+            if (isParallelGroup) {
+                const pItems = Array.isArray(slot.parallelGuestBreakdown) ? slot.parallelGuestBreakdown : [];
+                const linesHtml = bookingState.guests.map((g, gIdx) => {
+                    const gLabel = getGuestLabelText(gIdx, bookingState.guests.length);
+                    const bItem = pItems.find(b => Number(b.guestNumber) === gIdx + 1) || null;
+                    const tName = getGuestAssignedTechDisplayName(g, bItem);
+                    const wStr = bItem && bItem.windowStart && bItem.windowEnd
+                        ? `${bItem.windowStart} – ${bItem.windowEnd}`
+                        : slot.timeRangeLabel;
+                    return `<div class="slot-breakdown-line" title="${gLabel}: ${tName} (${wStr})"><strong>${gLabel}:</strong> ${tName} <span class="opacity-75">(${wStr})</span></div>`;
+                }).join('');
+                extraDetailHtml = `
+                    <div class="slot-window-sub">${slot.timeRangeLabel} &bull; Parallel (${bookingState.guests.length} Guests)</div>
+                    <div class="slot-breakdown-list">${linesHtml}</div>
+                `;
+            } else if (isScenarioASameStaff) {
                 extraDetailHtml = `<div class="slot-window-sub">${slot.timeRangeLabel} (${activeGuestDuration}m)</div>`;
             } else if (isScenarioBDifferentStaff) {
                 const breakdownItems = Array.isArray(slot.staffBreakdown) && slot.staffBreakdown.length > 0
@@ -3148,7 +3273,7 @@
                     : 'Booked';
                 card.innerHTML = `
                     <div class="slot-start">${isScenarioASameStaff ? slot.timeRangeLabel : slot.label}</div>
-                    ${isScenarioBDifferentStaff ? extraDetailHtml : ''}
+                    ${(isScenarioBDifferentStaff || isParallelGroup) ? extraDetailHtml : ''}
                     <span class="slot-status-tag text-danger"><i class="bi bi-person-x-fill me-1"></i>${bookedTag}</span>
                 `;
                 card.onclick = () => showSingleServiceSlotConflict(slot);
@@ -3298,12 +3423,25 @@
         const activeGuestTotals = activeGuest ? calculateGuestTotals(activeGuest) : { duration: 45 };
         const totalDuration = activeGuestTotals.duration || getTotalBookingDurationMinutes();
 
-        // Build query parameters for the currently active guest's services & chosen specialist(s)
+        // Build query parameters:
+        // - Multi-Guest Group Booking (2+ guests): request PARALLEL availability across N distinct technicians!
+        // - Single Guest: request sequential/combined availability for that guest's service(s).
         const params = new URLSearchParams();
         params.set('date', selectedDate);
-        params.set('durationMinutes', String(totalDuration));
         params.set('bufferMinutes', '15');
         params.set('clientNow', getLocalNowIsoStr());
+
+        if (Array.isArray(bookingState.guests) && bookingState.guests.length > 1) {
+            const gDurations = bookingState.guests.map(g => Math.max(15, calculateGuestTotals(g).duration || 45));
+            const gTechIds = bookingState.guests.map(g => getGuestAssignedTechIdForParallel(g));
+            const maxGroupDur = Math.max(...gDurations, 15);
+            params.set('durationMinutes', String(maxGroupDur));
+            params.set('guestCount', String(bookingState.guests.length));
+            params.set('guestDurations', gDurations.join(','));
+            params.set('guestTechIds', gTechIds.join(','));
+        } else {
+            params.set('durationMinutes', String(totalDuration));
+        }
 
         const activeServices = (activeGuest && Array.isArray(activeGuest.services)) ? activeGuest.services : [];
         const expandedActiveItems = expandGuestServicesForBooking(activeServices);
@@ -4163,20 +4301,23 @@
         const totalGuests = bookingState.guests.length;
 
         if (titleEl) {
+            const guestLabel = getGuestLabelText(bookingState.staffGuestIndex, totalGuests);
             titleEl.textContent = totalGuests > 1
-                ? `Choose Technician for Guest ${guestNum} of ${totalGuests}`
+                ? `Choose Technician for ${guestLabel} (${guestNum} of ${totalGuests})`
                 : `Choose Your Technician`;
         }
         if (subtitleEl) {
+            const guestLabel = getGuestLabelText(bookingState.staffGuestIndex, totalGuests);
             subtitleEl.textContent = totalGuests > 1
-                ? `Select an available technician for Guest ${guestNum}.`
+                ? `Select an available technician for ${guestLabel}. Technicians already assigned to another guest cannot be double-booked simultaneously.`
                 : `Select your preferred technician or choose Anyone Available.`;
         }
 
         const guestServices = currentGuest.services || [];
         const guestTotals = calculateGuestTotals(currentGuest);
         if (servicePill) {
-            servicePill.textContent = `Guest ${guestNum}: ${guestTotals.count} Service${guestTotals.count === 1 ? '' : 's'} ($${guestTotals.subtotal.toFixed(2)})`;
+            const guestLabel = getGuestLabelText(bookingState.staffGuestIndex, totalGuests);
+            servicePill.textContent = `${guestLabel}: ${guestTotals.count} Service${guestTotals.count === 1 ? '' : 's'} ($${guestTotals.subtotal.toFixed(2)})`;
         }
 
         // Hide floating button initially until staff is chosen or confirmed
@@ -4314,27 +4455,33 @@
             };
 
             // 2. Qualified staff cards
+            const otherGuestsTechMap = getOtherGuestsAssignedTechMap(bookingState.staffGuestIndex);
             qualifiedTechs.forEach(tech => {
                 const isSel = (assignedTechId === tech.id);
                 const isOff = bookingState.staffDaysOffInfo && bookingState.staffDaysOffInfo[tech.id];
-                const statusBadge = buildStep2StaffStatusBadge(tech, isOff);
+                const takenByGuestNum = otherGuestsTechMap[Number(tech.id)] || null;
+                const statusBadge = takenByGuestNum
+                    ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-2 small"><i class="bi bi-people-fill me-1"></i>Already assigned to Guest ${takenByGuestNum}${takenByGuestNum === 1 ? ' (You)' : ''}</span>`
+                    : buildStep2StaffStatusBadge(tech, isOff);
 
                 const safeName = (tech.name || tech.username).replace(/'/g, "\\'");
                 const clickHandler = isOff
                     ? `showAlert('${safeName} is off today. Please select another specialist or Anyone Available.')`
-                    : `selectSingleStaff(${tech.id})`;
+                    : (takenByGuestNum
+                        ? `showAlert('${safeName} is already assigned to Guest ${takenByGuestNum}. Please select another specialist or Anyone Available so both guests can be served at the same time.')`
+                        : `selectSingleStaff(${tech.id})`);
 
                 const col = document.createElement('div');
                 col.className = 'col-md-6';
                 col.innerHTML = `
-                    <div class="staff-card d-flex align-items-center justify-content-between ${isSel ? 'selected' : ''} ${isOff ? 'disabled-off' : ''}"
+                    <div class="staff-card d-flex align-items-center justify-content-between ${isSel ? 'selected' : ''} ${(isOff || takenByGuestNum) ? 'disabled-off' : ''}"
                          id="singleCard-${tech.id}"
                          onclick="${clickHandler}">
                         <div class="d-flex align-items-center gap-3">
-                            <div class="staff-avatar ${isOff ? 'bg-secondary-subtle text-secondary' : ''}"><i class="bi bi-${isOff ? 'moon-stars' : 'person-fill'}"></i></div>
+                            <div class="staff-avatar ${(isOff || takenByGuestNum) ? 'bg-secondary-subtle text-secondary' : ''}"><i class="bi bi-${isOff ? 'moon-stars' : (takenByGuestNum ? 'person-check-fill' : 'person-fill')}"></i></div>
                             <div>
                                 <h5 class="fw-bold text-dark mb-0 d-flex align-items-center flex-wrap">${tech.name || tech.username} ${statusBadge}</h5>
-                                <small class="text-muted">${isOff ? `Off today (${bookingState.staffDaysOffInfo[tech.id]})` : getStaffPronouns(tech)}</small>
+                                <small class="text-muted">${isOff ? `Off today (${bookingState.staffDaysOffInfo[tech.id]})` : (takenByGuestNum ? `Reserved for Guest ${takenByGuestNum} in this group` : getStaffPronouns(tech))}</small>
                             </div>
                         </div>
                         <span class="check-indicator"><i class="bi bi-check-lg"></i></span>
@@ -4400,14 +4547,18 @@
                 `;
 
                 // 2. Qualified staff cards for this specific service / combo part
+                const otherGuestsTechMapMulti = getOtherGuestsAssignedTechMap(bookingState.staffGuestIndex);
                 qualifiedTechs.forEach(tech => {
                     const isTechAssigned = (assignedVal === tech.id);
                     const isOff = bookingState.staffDaysOffInfo && bookingState.staffDaysOffInfo[tech.id];
+                    const takenByGuestNum = otherGuestsTechMapMulti[Number(tech.id)] || null;
                     const nextInfo = bookingState.staffNextAvailable && bookingState.staffNextAvailable[String(tech.id)];
 
                     let statusBadge = '';
                     if (isOff) {
                         statusBadge = `<span class="badge bg-secondary-subtle text-secondary border ms-2 small"><i class="bi bi-moon-stars me-1"></i>Off Today</span>`;
+                    } else if (takenByGuestNum) {
+                        statusBadge = `<span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-2 small"><i class="bi bi-people-fill me-1"></i>Already assigned to Guest ${takenByGuestNum}${takenByGuestNum === 1 ? ' (You)' : ''}</span>`;
                     } else if (nextInfo && nextInfo.nextAvailableText) {
                         statusBadge = nextInfo.availableToday
                             ? `<span class="badge bg-success-subtle text-success border border-success-subtle ms-2 small"><i class="bi bi-clock me-1"></i>${nextInfo.nextAvailableText}</span>`
@@ -4417,18 +4568,20 @@
                     const safeName = (tech.name || tech.username).replace(/'/g, "\\'");
                     const clickHandler = isOff
                         ? `showAlert('${safeName} is off today. Please select another specialist or Anyone Available.')`
-                        : `selectServiceStaff('${safeItemKey}', ${tech.id})`;
+                        : (takenByGuestNum
+                            ? `showAlert('${safeName} is already assigned to Guest ${takenByGuestNum}. Please choose another specialist or Anyone Available for parallel group seating.')`
+                            : `selectServiceStaff('${safeItemKey}', ${tech.id})`);
 
                     staffCardsHtml += `
                         <div class="col-md-6">
-                            <div class="staff-card d-flex align-items-center justify-content-between ${isTechAssigned ? 'selected' : ''} ${isOff ? 'disabled-off' : ''}"
+                            <div class="staff-card d-flex align-items-center justify-content-between ${isTechAssigned ? 'selected' : ''} ${(isOff || takenByGuestNum) ? 'disabled-off' : ''}"
                                  id="srvCard-${item.key}-${tech.id}"
                                  onclick="${clickHandler}">
                                 <div class="d-flex align-items-center gap-3">
-                                    <div class="staff-avatar ${isOff ? 'bg-secondary-subtle text-secondary' : ''}"><i class="bi bi-${isOff ? 'moon-stars' : 'person-fill'}"></i></div>
+                                    <div class="staff-avatar ${(isOff || takenByGuestNum) ? 'bg-secondary-subtle text-secondary' : ''}"><i class="bi bi-${isOff ? 'moon-stars' : (takenByGuestNum ? 'person-check-fill' : 'person-fill')}"></i></div>
                                     <div>
                                         <h5 class="fw-bold text-dark mb-0 d-flex align-items-center flex-wrap">${tech.name || tech.username} ${statusBadge}</h5>
-                                        <small class="text-muted">${isOff ? `Off today (${bookingState.staffDaysOffInfo[tech.id]})` : getStaffPronouns(tech)}</small>
+                                        <small class="text-muted">${isOff ? `Off today (${bookingState.staffDaysOffInfo[tech.id]})` : (takenByGuestNum ? `Reserved for Guest ${takenByGuestNum} in this group` : getStaffPronouns(tech))}</small>
                                     </div>
                                 </div>
                                 <span class="check-indicator"><i class="bi bi-check-lg"></i></span>
@@ -5286,15 +5439,27 @@
             validEnd
         };
 
+        const savedGroupRef = (savedBooking && (savedBooking.groupBookingId || savedBooking.bookingGroupReference)) || null;
+        const savedLineItems = (savedBooking && Array.isArray(savedBooking.lineItems)) ? savedBooking.lineItems : [];
+        const isGroupReceipt = bookingState.guests.length > 1;
+        const parallelReceiptStaffSummary = isGroupReceipt
+            ? bookingState.guests.map((g, idx) => {
+                const gLabel = getGuestLabelText(idx, bookingState.guests.length);
+                const li = savedLineItems.find(item => Number(item.guestNumber) === idx + 1);
+                const tName = (li && li.staffName) ? li.staffName : getGuestAssignedTechDisplayName(g);
+                return `${gLabel}: ${tName}`;
+            }).join(' | ')
+            : (bookingState.selectedStaff ? bookingState.selectedStaff.name : 'Anyone Available');
+
         receipt.innerHTML = `
             <div class="d-flex justify-content-between border-bottom pb-2 mb-3">
                 <span class="text-muted">Booking Reference</span>
-                <span class="fw-bold text-dark">#${savedBooking.id || 'NEW'}</span>
+                <span class="fw-bold text-dark">#${savedBooking.id || 'NEW'}${savedGroupRef ? ` <span class="badge bg-danger-subtle text-pink border border-danger-subtle ms-1">${savedGroupRef}</span>` : ''}</span>
             </div>
             ${guestsHtml}
-            <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
-                <span class="text-muted">Technician</span>
-                <span class="fw-semibold text-dark">${bookingState.selectedStaff ? bookingState.selectedStaff.name : 'Anyone Available'}</span>
+            <div class="d-flex justify-content-between border-bottom pb-2 mb-2 gap-2">
+                <span class="text-muted flex-shrink-0">${isGroupReceipt ? 'Parallel Technicians' : 'Technician'}</span>
+                <span class="fw-semibold text-dark text-end">${parallelReceiptStaffSummary}</span>
             </div>
             ${payload.stationPreference ? `
             <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
@@ -5306,8 +5471,8 @@
                 <span class="fw-semibold text-dark">${dateOnlyFormatted}</span>
             </div>
             <div class="d-flex justify-content-between border-bottom pb-2 mb-2">
-                <span class="text-muted">Time Window (Est. End)</span>
-                <span class="fw-bold text-pink">${timeRangeFormatted} (${totalDuration} mins)</span>
+                <span class="text-muted">${isGroupReceipt ? 'Parallel Schedule' : 'Time Window (Est. End)'}</span>
+                <span class="fw-bold text-pink text-end">${isGroupReceipt ? `${timeRangeFormatted} &bull; ${parallelReceiptStaffSummary}` : `${timeRangeFormatted} (${totalDuration} mins)`}</span>
             </div>
             <div class="d-flex justify-content-between pt-2 pb-3 border-bottom fs-5">
                 <span class="fw-bold text-dark">Grand Total</span>

@@ -544,6 +544,18 @@
             letter-spacing: 0.02em;
         }
 
+        .group-booking-badge {
+            font-size: 0.62rem;
+            font-weight: 700;
+            color: #6f42c1;
+            background: rgba(111, 66, 193, 0.12);
+            border: 1px solid rgba(111, 66, 193, 0.28);
+            border-radius: 999px;
+            padding: 1px 6px;
+            white-space: nowrap;
+            letter-spacing: 0.01em;
+        }
+
         /* Quick Walk-In Modal Styling */
         .walkin-service-catalog {
             max-height: 210px;
@@ -3467,6 +3479,9 @@
                                                         const badge = formatStatusBadge(apt.status);
                                                         const isExpanded = mobileExpandedAptId === apt.id;
                                                         const cleanNotes = String(apt.notes || '').replace(/\[ANYONE AVAILABLE\]/g, '').trim();
+                                                        const groupLabel = (apt.groupBookingId && apt.groupGuestCount > 1)
+                                                            ? `Group (${apt.groupGuestIndex || 1}/${apt.groupGuestCount})`
+                                                            : null;
 
                                                         return h('div', {
                                                             key: `mapt-${apt.id}`,
@@ -3478,7 +3493,10 @@
                                                                     `${timeLabel} `,
                                                                     h('span', { className: 'text-muted fw-normal' }, `(${dur}m)`)
                                                                 ),
-                                                                h('span', { className: `badge rounded-pill extra-small ${badge.cls}` }, badge.text)
+                                                                h('div', { className: 'd-flex align-items-center gap-1' },
+                                                                    groupLabel && h('span', { className: 'group-booking-badge', title: `Group Booking Ref: ${apt.groupBookingId}` }, groupLabel),
+                                                                    h('span', { className: `badge rounded-pill extra-small ${badge.cls}` }, badge.text)
+                                                                )
                                                             ),
                                                             h('div', { className: 'd-flex justify-content-between align-items-center gap-2' },
                                                                 h('div', { className: 'overflow-hidden' },
@@ -3673,6 +3691,10 @@
                                                 h('div', { className: 'd-flex justify-content-between align-items-start gap-1' },
                                                     h('span', { className: 'appt-time-badge text-truncate' }, `${timeRangeLabel} • ${srvName}`),
                                                     h('div', { className: 'd-flex align-items-center gap-1' },
+                                                        apt.groupBookingId && apt.groupGuestCount > 1 && h('span', {
+                                                            className: 'group-booking-badge',
+                                                            title: `Group Booking Ref: ${apt.groupBookingId} — Guest ${apt.groupGuestIndex || 1} of ${apt.groupGuestCount}`
+                                                        }, `Group (${apt.groupGuestIndex || 1}/${apt.groupGuestCount})`),
                                                         apt.medicalFlags && h('span', {
                                                             className: 'badge bg-danger text-white border-0 py-0 px-1',
                                                             style: { fontSize: '0.62rem', letterSpacing: '0.02em', fontWeight: '700' },

@@ -44,6 +44,15 @@ public class Appointment {
     @Column(name = "color_formula", length = 500)
     private String colorFormula;
 
+    @Column(name = "group_booking_id", length = 64)
+    private String groupBookingId;
+
+    @Column(name = "group_guest_index")
+    private Integer groupGuestIndex;
+
+    @Column(name = "group_guest_count")
+    private Integer groupGuestCount;
+
     @ManyToOne
     @JoinColumn(name = "service_id", nullable = false)
     private ServiceEntity service;
@@ -95,6 +104,15 @@ public class Appointment {
 
     public String getColorFormula() { return colorFormula; }
     public void setColorFormula(String colorFormula) { this.colorFormula = colorFormula; }
+
+    public String getGroupBookingId() { return groupBookingId; }
+    public void setGroupBookingId(String groupBookingId) { this.groupBookingId = groupBookingId; }
+
+    public Integer getGroupGuestIndex() { return groupGuestIndex; }
+    public void setGroupGuestIndex(Integer groupGuestIndex) { this.groupGuestIndex = groupGuestIndex; }
+
+    public Integer getGroupGuestCount() { return groupGuestCount; }
+    public void setGroupGuestCount(Integer groupGuestCount) { this.groupGuestCount = groupGuestCount; }
 
     public ServiceEntity getService() { return service; }
     public void setService(ServiceEntity service) { this.service = service; }

@@ -55,6 +55,11 @@ public class PageRouteController {
         return "forward:/nail-techs.html";
     }
 
+    @GetMapping({"/admin/walkin", "/admin/walk-in"})
+    public String adminWalkIn() {
+        return "forward:/admin-walkin.html";
+    }
+
     // Clean Technician / Staff Self-Service Portal Routes
     @GetMapping({"/staff", "/staff/portal", "/tech-portal"})
     public String staffPortalPage() {

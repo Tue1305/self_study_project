@@ -206,6 +206,7 @@ const TenantTheme = (function() {
             .replace(/admin-dashboard\.html/g, '/admin/dashboard')
             .replace(/admin-calendar\.html/g, '/admin/calendar')
             .replace(/admin-customers\.html/g, '/admin/customers')
+            .replace(/admin-walkin\.html/g, '/admin/walkin')
             .replace(/nail-techs\.html/g, '/admin/nail-techs')
             .replace(/booking\.html/g, '/book')
             .replace(/services\.html/g, '/services')

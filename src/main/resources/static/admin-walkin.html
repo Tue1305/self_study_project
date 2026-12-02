@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title id="pageTitle">Walk-In Check-In - Jenny's Nail Studio</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
+
+    <!-- Synchronous Zero-Delay Tenant Theme Preloader -->
+    <script src="/js/tenant-theme.js"></script>
+    <style id="tenant-theme-vars">
+        :root {
+            --primary-color: #e91e63;
+            --secondary-color: #343a40;
+            --bs-primary-pink: #e91e63;
+            --bs-primary-pink-hover: #d81b60;
+            --bs-soft-pink: #fce4ec;
+            --bs-secondary-accent: #343a40;
+            --bs-secondary-color: #343a40;
+            --tenant-font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+        :root, html, body {
+            transition: none !important;
+        }
+    </style>
+
+    <!-- Bootstrap 5.3 CSS & Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: var(--tenant-font-family);
+            -webkit-tap-highlight-color: transparent;
+        }
+        .text-pink { color: var(--bs-primary-pink) !important; }
+        .bg-pink { background-color: var(--bs-primary-pink) !important; }
+        .btn-pink {
+            background: linear-gradient(135deg, var(--bs-primary-pink), var(--bs-primary-pink-hover));
+            border: none;
+            color: #ffffff;
+        }
+        .btn-pink:hover, .btn-pink:focus {
+            filter: brightness(0.95);
+            color: #ffffff;
+        }
+        .btn-outline-pink {
+            color: var(--bs-primary-pink);
+            border-color: var(--bs-primary-pink);
+        }
+        .btn-outline-pink:hover {
+            background-color: var(--bs-primary-pink);
+            color: #ffffff;
+        }
+
+        /* Phone-first single-column shell */
+        .mobile-shell {
+            max-width: 520px;
+            margin: 0 auto;
+            width: 100%;
+            padding: 0.9rem 0.9rem 5.5rem;
+        }
+
+        .walkin-card {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 18px;
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+        }
+
+        /* Prevent iOS Safari zoom on input focus by keeping 16px font-size */
+        .walkin-input,
+        .walkin-select {
+            font-size: 16px !important;
+            min-height: 48px;
+            border-radius: 12px !important;
+            border: 1.5px solid #dbe2ea;
+            padding-left: 0.9rem;
+            padding-right: 0.9rem;
+        }
+        .walkin-input:focus,
+        .walkin-select:focus {
+            border-color: var(--bs-primary-pink);
+            box-shadow: 0 0 0 0.2rem rgba(233, 30, 99, 0.14);
+        }
+
+        .walkin-label {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #475569;
+            margin-bottom: 0.35rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Service Autocomplete Dropdown */
+        .service-search-wrap {
+            position: relative;
+        }
+        .service-suggestions {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            max-height: 240px;
+            overflow-y: auto;
+            background: #ffffff;
+            border: 1.5px solid var(--bs-primary-pink);
+            border-radius: 14px;
+            box-shadow: 0 14px 30px rgba(15, 23, 42, 0.18);
+            z-index: 1050;
+        }
+        .service-suggestion-item {
+            padding: 11px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            cursor: pointer;
+        }
+        .service-suggestion-item:last-child {
+            border-bottom: none;
+        }
+        .service-suggestion-item:active,
+        .service-suggestion-item:hover {
+            background-color: #fff0f6;
+        }
+        .service-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(233, 30, 99, 0.1);
+            color: var(--bs-primary-pink);
+            border: 1px solid rgba(233, 30, 99, 0.25);
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .service-chip button {
+            border: none;
+            background: transparent;
+            color: inherit;
+            font-weight: 700;
+            font-size: 1rem;
+            line-height: 1;
+            padding: 0 2px;
+        }
+
+        /* Sticky bottom primary CTA on phone */
+        .mobile-sticky-submit {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(8px);
+            border-top: 1px solid #e5e7eb;
+            padding: 0.75rem 0.9rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+            z-index: 1030;
+        }
+        .mobile-sticky-submit-inner {
+            max-width: 520px;
+            margin: 0 auto;
+        }
+        .submit-cta-btn {
+            min-height: 52px;
+            border-radius: 14px;
+            font-size: 1rem;
+            font-weight: 700;
+            box-shadow: 0 8px 20px rgba(233, 30, 99, 0.28);
+        }
+
+        /* Recent Walk-Ins Feed */
+        .recent-walkin-row {
+            padding: 11px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            border-left: 4px solid var(--bs-primary-pink);
+        }
+        .recent-walkin-row:last-child {
+            border-bottom: none;
+        }
+    </style>
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+<!-- Compact Mobile Admin Top Bar -->
+<header class="navbar navbar-expand-lg bg-white shadow-sm sticky-top px-3 py-2">
+    <div class="container-fluid px-0" style="max-width: 520px;">
+        <span class="navbar-brand fw-bold text-dark fs-6 mb-0 d-flex align-items-center gap-2">
+            <i class="bi bi-person-plus-fill text-pink fs-5"></i>
+            <span>Walk-In Check-In</span>
+            <span id="tenantPill" class="badge" style="background-color: var(--bs-primary-pink); font-size: 0.7rem; font-weight: 700;">Jenny</span>
+        </span>
+        <div class="d-flex align-items-center gap-2">
+            <a id="navCalendarLink" href="/admin/calendar" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold border">
+                <i class="bi bi-calendar-week text-pink me-1"></i>Calendar
+            </a>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-2" title="Log Out" onclick="handleLogout()">
+                <i class="bi bi-box-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+</header>
+<script>if (window.TenantTheme && TenantTheme.syncAdminElements) TenantTheme.syncAdminElements();</script>
+
+<!-- Main Phone Form Shell -->
+<main class="mobile-shell flex-grow-1">
+
+    <!-- Success Confirmation Banner -->
+    <div id="walkinSuccessBanner" class="alert alert-success border-0 shadow-sm rounded-4 p-3 mb-3 d-none" role="alert">
+        <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-check-circle-fill fs-4 text-success flex-shrink-0"></i>
+            <div class="flex-grow-1">
+                <div class="fw-bold text-dark" id="walkinSuccessTitle">Walk-In Checked In!</div>
+                <div class="small text-secondary mt-1" id="walkinSuccessDetails"></div>
+            </div>
+            <button type="button" class="btn-close btn-sm" onclick="hideSuccessBanner()"></button>
+        </div>
+    </div>
+
+    <!-- Error Alert Banner -->
+    <div id="walkinErrorBanner" class="alert alert-danger border-0 shadow-sm rounded-4 p-3 mb-3 d-none small fw-semibold" role="alert"></div>
+
+    <!-- Main Walk-In Entry Card -->
+    <form id="mobileWalkInForm" class="walkin-card p-3 p-sm-4 mb-3" novalidate>
+        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+            <div>
+                <h1 class="h5 fw-bold text-dark mb-0">New Walk-In Customer</h1>
+                <div class="small text-muted" id="todayDateSubtitle">Today's Front-Desk Entry</div>
+            </div>
+            <span class="badge bg-danger-subtle text-pink border border-danger-subtle rounded-pill px-2 py-1">
+                <i class="bi bi-phone-fill me-1"></i>Mobile
+            </span>
+        </div>
+
+        <!-- 1. Customer Name (Primary Field) -->
+        <div class="mb-3">
+            <label for="walkInName" class="walkin-label">
+                <span><i class="bi bi-person-fill text-pink me-1"></i>Customer Name <span class="text-danger">*</span></span>
+            </label>
+            <input type="text"
+                   id="walkInName"
+                   class="form-control walkin-input"
+                   placeholder="Enter customer full name"
+                   autocomplete="name"
+                   autocapitalize="words"
+                   required>
+        </div>
+
+        <!-- 2. Phone Number (Primary Field) -->
+        <div class="mb-3">
+            <label for="walkInPhone" class="walkin-label">
+                <span><i class="bi bi-telephone-fill text-pink me-1"></i>Phone Number <span class="text-danger">*</span></span>
+                <span class="fw-normal text-muted" style="font-size: 0.72rem;">10-digit mobile</span>
+            </label>
+            <input type="tel"
+                   id="walkInPhone"
+                   class="form-control walkin-input"
+                   placeholder="(555)-(123)-(4567)"
+                   inputmode="tel"
+                   autocomplete="tel"
+                   required>
+        </div>
+
+        <!-- 3. Service Selection with Live Letter-by-Letter Autocomplete -->
+        <div class="mb-3">
+            <label for="walkInServiceSearch" class="walkin-label">
+                <span><i class="bi bi-stars text-pink me-1"></i>Service(s)</span>
+                <span id="walkInServiceSummaryBadge" class="badge bg-light text-dark border rounded-pill fw-semibold">0 selected</span>
+            </label>
+
+            <!-- Selected Service Chips -->
+            <div id="selectedServicesChips" class="d-flex flex-wrap gap-2 mb-2 d-none"></div>
+
+            <!-- Live Search Input -->
+            <div class="service-search-wrap">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0" style="border-radius: 12px 0 0 12px; border: 1.5px solid #dbe2ea;">
+                        <i class="bi bi-search text-muted"></i>
+                    </span>
+                    <input type="text"
+                           id="walkInServiceSearch"
+                           class="form-control walkin-input border-start-0"
+                           style="border-radius: 0 12px 12px 0 !important;"
+                           placeholder="Type to search service (e.g. Manicure, Pedicure)..."
+                           autocomplete="off">
+                </div>
+                <div id="serviceSuggestionsBox" class="service-suggestions d-none"></div>
+            </div>
+            <div class="form-text mt-1" style="font-size: 0.75rem;">Optional: leave blank to use default quick service, or search &amp; tap to add multiple.</div>
+        </div>
+
+        <!-- 4. Technician & Start Time Row -->
+        <div class="row g-2 mb-3">
+            <div class="col-7">
+                <label for="walkInTech" class="walkin-label">
+                    <span><i class="bi bi-person-badge text-pink me-1"></i>Technician</span>
+                </label>
+                <select id="walkInTech" class="form-select walkin-select">
+                    <option value="">Anyone Available</option>
+                </select>
+            </div>
+            <div class="col-5">
+                <label for="walkInTime" class="walkin-label">
+                    <span><i class="bi bi-clock-fill text-pink me-1"></i>Start Time</span>
+                </label>
+                <select id="walkInTime" class="form-select walkin-select"></select>
+            </div>
+        </div>
+
+        <!-- 5. Optional Notes -->
+        <div class="mb-1">
+            <label for="walkInNotes" class="walkin-label">
+                <span><i class="bi bi-chat-left-text text-pink me-1"></i>Notes <span class="fw-normal text-muted">(Optional)</span></span>
+            </label>
+            <input type="text"
+                   id="walkInNotes"
+                   class="form-control walkin-input"
+                   placeholder="Color preference, chair #, allergies...">
+        </div>
+    </form>
+
+    <!-- Live Today's Walk-Ins Feed -->
+    <div class="walkin-card overflow-hidden mb-3">
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 bg-white border-bottom">
+            <div class="fw-bold text-dark small d-flex align-items-center gap-1">
+                <i class="bi bi-clock-history text-pink"></i>
+                <span>Today's Recent Walk-Ins</span>
+                <span id="recentWalkInsCount" class="badge bg-light text-secondary border rounded-pill ms-1">0</span>
+            </div>
+            <button type="button" class="btn btn-link btn-sm text-pink text-decoration-none p-0 fw-semibold" onclick="loadTodayRecentWalkIns()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+            </button>
+        </div>
+        <div id="recentWalkInsList">
+            <div class="text-center text-muted small py-3">Loading today's check-ins...</div>
+        </div>
+    </div>
+
+    <!-- Store Hours Pill -->
+    <div class="text-center mt-3 mb-2">
+        <div class="d-inline-flex align-items-center gap-2 px-3 py-1 bg-white border rounded-pill shadow-sm">
+            <i class="bi bi-clock-fill text-pink"></i>
+            <span class="small fw-semibold text-dark">Store Hours: Monday – Saturday: 10:00 AM – 7:00 PM | Sunday: Closed</span>
+        </div>
+    </div>
+</main>
+
+<!-- Sticky Bottom Submit Bar for One-Handed Phone Entry -->
+<div class="mobile-sticky-submit">
+    <div class="mobile-sticky-submit-inner">
+        <button type="button" id="submitWalkInBtn" class="btn btn-pink w-100 submit-cta-btn d-flex align-items-center justify-content-center gap-2" onclick="submitMobileWalkIn()">
+            <i class="bi bi-lightning-charge-fill"></i>
+            <span>Check In Walk-In Guest</span>
+        </button>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('token');
+    let servicesCatalog = [];
+    let staffCatalog = [];
+    let selectedServices = [];
+
+    // --- STAFF & ADMIN ROUTE GUARD ---
+    (function() {
+        if (!token) {
+            window.location.href = '/login';
+            return;
+        }
+        try {
+            const base64Url = token.split('.')[1];
+            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            const payload = JSON.parse(decodeURIComponent(atob(base64).split('').map(c =>
+                '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+            ).join('')));
+            if (payload.exp && Date.now() >= payload.exp * 1000) {
+                window.location.href = '/login';
+                return;
+            }
+            const rawRole = payload.role || payload.authorities || (payload.roles ? payload.roles[0] : 'ROLE_USER');
+            const roleStr = String(Array.isArray(rawRole) ? (rawRole[0] || '') : rawRole).toUpperCase();
+            const allowed = ['ROLE_ADMIN', 'ADMIN', 'ROLE_STAFF', 'STAFF', 'ROLE_NAIL_TECH', 'NAIL_TECH'];
+            if (!allowed.includes(roleStr)) {
+                alert('Access Denied: Admin or Staff login is required for Walk-In Check-In.');
+                window.location.href = '/';
+            }
+        } catch (e) {
+            window.location.href = '/login';
+        }
+    })();
+
+    const activeTenant = (typeof TenantTheme !== 'undefined' && TenantTheme.resolveTenantId)
+        ? TenantTheme.resolveTenantId()
+        : (localStorage.getItem('active_tenant') || 'default');
+
+    function getHeaders(json = false) {
+        const h = { 'X-Tenant-ID': activeTenant };
+        if (token) h['Authorization'] = 'Bearer ' + token;
+        if (json) h['Content-Type'] = 'application/json';
+        return h;
+    }
+
+    function escapeHtml(val) {
+        return String(val == null ? '' : val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function getTodayDateKey() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function formatMinutes12(totalMins) {
+        const h24 = Math.floor(totalMins / 60);
+        const m = totalMins % 60;
+        const period = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+    }
+
+    function formatPhoneLive(raw) {
+        const digits = String(raw || '').replace(/\D/g, '').slice(0, 10);
+        if (digits.length === 0) return '';
+        if (digits.length <= 3) return `(${digits}`;
+        if (digits.length <= 6) return `(${digits.slice(0, 3)})-(${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)})-(${digits.slice(3, 6)})-(${digits.slice(6, 10)})`;
+    }
+
+    function populateStoreTimeDropdown() {
+        const selectEl = document.getElementById('walkInTime');
+        if (!selectEl) return;
+        const openMins = 10 * 60;       // 10:00 AM
+        const lastStartMins = 18 * 60 + 45; // 6:45 PM
+        const now = new Date();
+        const nowMins = now.getHours() * 60 + now.getMinutes();
+        const roundedNow = Math.ceil(nowMins / 15) * 15;
+        const defaultMins = Math.max(openMins, Math.min(lastStartMins, roundedNow));
+
+        let html = '';
+        for (let m = openMins; m <= lastStartMins; m += 15) {
+            const hh = String(Math.floor(m / 60)).padStart(2, '0');
+            const mm = String(m % 60).padStart(2, '0');
+            const val = `${hh}:${mm}`;
+            const selected = (m === defaultMins) ? 'selected' : '';
+            html += `<option value="${val}" ${selected}>${formatMinutes12(m)}</option>`;
+        }
+        selectEl.innerHTML = html;
+    }
+
+    function renderSelectedServiceChips() {
+        const chipsEl = document.getElementById('selectedServicesChips');
+        const badgeEl = document.getElementById('walkInServiceSummaryBadge');
+        if (!chipsEl || !badgeEl) return;
+
+        if (selectedServices.length === 0) {
+            chipsEl.classList.add('d-none');
+            chipsEl.innerHTML = '';
+            badgeEl.textContent = '0 selected';
+            return;
+        }
+
+        const totalCost = selectedServices.reduce((sum, s) => sum + Number(s.price || 0), 0);
+        const totalDur = selectedServices.reduce((sum, s) => sum + Number(s.durationMinutes || 45), 0);
+        badgeEl.textContent = `${selectedServices.length} • $${totalCost.toFixed(0)} • ${totalDur}m`;
+
+        chipsEl.classList.remove('d-none');
+        chipsEl.innerHTML = selectedServices.map(s => `
+            <span class="service-chip">
+                <span>${escapeHtml(s.name)} ($${Number(s.price || 0).toFixed(0)})</span>
+                <button type="button" onclick="removeSelectedService(${s.id})" aria-label="Remove">&times;</button>
+            </span>
+        `).join('');
+    }
+
+    function addSelectedService(serviceId) {
+        const srv = servicesCatalog.find(s => Number(s.id) === Number(serviceId));
+        if (!srv) return;
+        if (!selectedServices.some(s => Number(s.id) === Number(srv.id))) {
+            selectedServices.push(srv);
+        }
+        renderSelectedServiceChips();
+        const searchInput = document.getElementById('walkInServiceSearch');
+        const box = document.getElementById('serviceSuggestionsBox');
+        if (searchInput) searchInput.value = '';
+        if (box) box.classList.add('d-none');
+    }
+
+    function removeSelectedService(serviceId) {
+        selectedServices = selectedServices.filter(s => Number(s.id) !== Number(serviceId));
+        renderSelectedServiceChips();
+    }
+
+    function renderServiceSuggestions(queryRaw) {
+        const box = document.getElementById('serviceSuggestionsBox');
+        if (!box) return;
+        const q = String(queryRaw || '').trim().toLowerCase();
+        if (!q) {
+            box.classList.add('d-none');
+            box.innerHTML = '';
+            return;
+        }
+
+        const matches = servicesCatalog
+            .filter(s =>
+                String(s.name || '').toLowerCase().includes(q) ||
+                String(s.description || '').toLowerCase().includes(q)
+            )
+            .sort((a, b) => {
+                const aStarts = String(a.name || '').toLowerCase().startsWith(q) ? 0 : 1;
+                const bStarts = String(b.name || '').toLowerCase().startsWith(q) ? 0 : 1;
+                return aStarts - bStarts;
+            })
+            .slice(0, 10);
+
+        if (matches.length === 0) {
+            box.innerHTML = `<div class="p-3 text-center text-muted small">No services match "${escapeHtml(queryRaw)}"</div>`;
+            box.classList.remove('d-none');
+            return;
+        }
+
+        box.innerHTML = matches.map(s => {
+            const added = selectedServices.some(x => Number(x.id) === Number(s.id));
+            return `
+                <div class="service-suggestion-item" onmousedown="event.preventDefault(); addSelectedService(${s.id});">
+                    <div class="overflow-hidden">
+                        <div class="fw-semibold text-dark text-truncate" style="font-size: 0.9rem;">${escapeHtml(s.name)}</div>
+                        <div class="small text-muted">$${Number(s.price || 0).toFixed(2)} &bull; ${s.durationMinutes || 45} mins</div>
+                    </div>
+                    <span class="badge rounded-pill ${added ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-pink border'}">
+                        ${added ? '✓ Added' : '+ Add'}
+                    </span>
+                </div>
+            `;
+        }).join('');
+        box.classList.remove('d-none');
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('walkinErrorBanner');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('d-none');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function hideError() {
+        const el = document.getElementById('walkinErrorBanner');
+        if (el) el.classList.add('d-none');
+    }
+
+    function hideSuccessBanner() {
+        const el = document.getElementById('walkinSuccessBanner');
+        if (el) el.classList.add('d-none');
+    }
+
+    async function loadCatalogs() {
+        try {
+            const [srvRes, staffRes] = await Promise.all([
+                fetch('/api/services', { headers: getHeaders() }),
+                fetch('/api/nail-techs', { headers: getHeaders() })
+            ]);
+            if (srvRes.ok) {
+                const sData = await srvRes.json();
+                servicesCatalog = Array.isArray(sData) ? sData : [];
+            }
+            if (staffRes.ok) {
+                const tData = await staffRes.json();
+                staffCatalog = Array.isArray(tData)
+                    ? [...tData].sort((a, b) =>
+                        String(a.name || a.username || '').localeCompare(String(b.name || b.username || ''), undefined, { sensitivity: 'base' })
+                    )
+                    : [];
+                const techSelect = document.getElementById('walkInTech');
+                if (techSelect) {
+                    techSelect.innerHTML = `<option value="">Anyone Available</option>` + staffCatalog.map(t =>
+                        `<option value="${t.id}">${escapeHtml(t.name || t.username)}</option>`
+                    ).join('');
+                }
+            }
+        } catch (err) {
+            console.error('Failed loading services/staff:', err);
+        }
+    }
+
+    async function loadTodayRecentWalkIns() {
+        const listEl = document.getElementById('recentWalkInsList');
+        const countEl = document.getElementById('recentWalkInsCount');
+        if (!listEl) return;
+
+        try {
+            const res = await fetch('/api/appointments', { headers: getHeaders() });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const allAppts = await res.json();
+            const todayKey = getTodayDateKey();
+            const todaysWalkIns = (Array.isArray(allAppts) ? allAppts : [])
+                .filter(a => a && a.appointmentTime && String(a.appointmentTime).startsWith(todayKey))
+                .filter(a => String(a.status || '').toUpperCase() !== 'CANCELLED')
+                .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))
+                .slice(0, 8);
+
+            if (countEl) countEl.textContent = String(todaysWalkIns.length);
+
+            if (todaysWalkIns.length === 0) {
+                listEl.innerHTML = `<div class="text-center text-muted small py-3">No check-ins recorded yet today.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = todaysWalkIns.map(apt => {
+                const dt = new Date(apt.appointmentTime);
+                const mins = dt.getHours() * 60 + dt.getMinutes();
+                const timeLbl = formatMinutes12(mins);
+                const srvName = (apt.service && apt.service.name) || 'Service';
+                const techName = (apt.nailTech && (apt.nailTech.name || apt.nailTech.username)) || 'Anyone Available';
+                const isAnyone = !apt.nailTech || String(apt.notes || '').includes('[ANYONE AVAILABLE]');
+                return `
+                    <div class="recent-walkin-row">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <span class="fw-bold text-dark text-truncate">${escapeHtml(apt.customerName || 'Walk-In Guest')}</span>
+                            <span class="badge bg-light text-dark border flex-shrink-0">${escapeHtml(timeLbl)}</span>
+                        </div>
+                        <div class="small text-secondary mt-1 d-flex justify-content-between align-items-center gap-2">
+                            <span class="text-truncate">${escapeHtml(srvName)} &bull; ${escapeHtml(apt.customerPhone || '')}</span>
+                            <span class="badge rounded-pill ${isAnyone ? 'bg-danger-subtle text-pink border border-danger-subtle' : 'bg-light text-dark border'} flex-shrink-0">
+                                ${isAnyone ? 'Anyone' : escapeHtml(techName.split(' ')[0])}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            listEl.innerHTML = `<div class="text-center text-muted small py-3">Could not load today's list.</div>`;
+        }
+    }
+
+    async function submitMobileWalkIn() {
+        hideError();
+        hideSuccessBanner();
+
+        const nameInput = document.getElementById('walkInName');
+        const phoneInput = document.getElementById('walkInPhone');
+        const techSelect = document.getElementById('walkInTech');
+        const timeSelect = document.getElementById('walkInTime');
+        const notesInput = document.getElementById('walkInNotes');
+
+        const customerName = (nameInput.value || '').trim();
+        const rawPhone = (phoneInput.value || '').trim();
+        const phoneDigits = rawPhone.replace(/\D/g, '');
+
+        if (!customerName) {
+            showError('Please enter the customer\'s name.');
+            nameInput.focus();
+            return;
+        }
+        if (phoneDigits.length < 10) {
+            showError('Please enter a valid 10-digit phone number.');
+            phoneInput.focus();
+            return;
+        }
+
+        const formattedPhone = formatPhoneLive(phoneDigits);
+        phoneInput.value = formattedPhone;
+
+        const chosenServiceIds = selectedServices.length > 0
+            ? selectedServices.map(s => Number(s.id))
+            : (servicesCatalog.length > 0 ? [Number(servicesCatalog[0].id)] : []);
+
+        if (chosenServiceIds.length === 0) {
+            showError('Service menu is still loading. Please wait a moment and try again.');
+            return;
+        }
+
+        const techIdVal = techSelect.value ? Number(techSelect.value) : null;
+        const selectedTechObj = techIdVal ? staffCatalog.find(t => Number(t.id) === techIdVal) : null;
+        const techNameLabel = selectedTechObj ? (selectedTechObj.name || selectedTechObj.username) : 'Anyone Available';
+
+        const todayKey = getTodayDateKey();
+        const timeVal = timeSelect.value || '10:00';
+        const appointmentTimeStr = `${todayKey}T${timeVal}:00`;
+
+        const userNote = (notesInput.value || '').trim();
+        const baseNote = userNote ? `Walk-in (Phone): ${userNote}` : 'Walk-in guest (Phone check-in)';
+        const finalNotes = techIdVal ? baseNote : `[ANYONE AVAILABLE] ${baseNote}`;
+
+        const payload = {
+            appointmentTime: appointmentTimeStr,
+            customerName: customerName,
+            customerPhone: formattedPhone,
+            customerEmail: 'walkin@salon.com',
+            notes: finalNotes,
+            nailTech: techIdVal ? { id: techIdVal } : null,
+            serviceIds: chosenServiceIds,
+            manualOverride: true
+        };
+
+        const btn = document.getElementById('submitWalkInBtn');
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Checking In...`;
+
+        try {
+            const res = await fetch('/api/appointments', {
+                method: 'POST',
+                headers: getHeaders(true),
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.message || 'Unable to save walk-in booking.');
+            }
+
+            // Ping any open Admin Calendar tab immediately
+            try {
+                const ping = { ts: Date.now(), customerName, appointmentTime: appointmentTimeStr };
+                localStorage.setItem('salon_new_booking_ping', JSON.stringify(ping));
+                if (typeof BroadcastChannel !== 'undefined') {
+                    const bc = new BroadcastChannel('salon_booking_events');
+                    bc.postMessage({ type: 'NEW_BOOKING', ...ping });
+                    bc.close();
+                }
+            } catch (_) {}
+
+            const timeParts = timeVal.split(':');
+            const prettyTime = formatMinutes12(Number(timeParts[0]) * 60 + Number(timeParts[1] || 0));
+            const srvNames = selectedServices.length > 0
+                ? selectedServices.map(s => s.name).join(' + ')
+                : (servicesCatalog[0] ? servicesCatalog[0].name : 'Walk-In Service');
+
+            document.getElementById('walkinSuccessTitle').textContent = `${customerName} Checked In!`;
+            document.getElementById('walkinSuccessDetails').textContent = `${prettyTime} • ${srvNames} • ${techNameLabel} • ${formattedPhone}`;
+            document.getElementById('walkinSuccessBanner').classList.remove('d-none');
+
+            // Reset form for the next walk-in guest
+            nameInput.value = '';
+            phoneInput.value = '';
+            notesInput.value = '';
+            techSelect.value = '';
+            selectedServices = [];
+            renderSelectedServiceChips();
+            populateStoreTimeDropdown();
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            await loadTodayRecentWalkIns();
+        } catch (err) {
+            showError(err.message || 'Server error while checking in walk-in.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+
+    function handleLogout() {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('token');
+        localStorage.removeItem('username');
+        localStorage.removeItem('userRole');
+        window.location.href = '/';
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const now = new Date();
+        const subEl = document.getElementById('todayDateSubtitle');
+        if (subEl) {
+            subEl.textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        populateStoreTimeDropdown();
+        loadCatalogs();
+        loadTodayRecentWalkIns();
+
+        const phoneEl = document.getElementById('walkInPhone');
+        if (phoneEl) {
+            phoneEl.addEventListener('input', (e) => {
+                e.target.value = formatPhoneLive(e.target.value);
+            });
+        }
+
+        const srvSearch = document.getElementById('walkInServiceSearch');
+        if (srvSearch) {
+            srvSearch.addEventListener('input', (e) => renderServiceSuggestions(e.target.value));
+            srvSearch.addEventListener('focus', (e) => {
+                if (e.target.value.trim()) renderServiceSuggestions(e.target.value);
+            });
+            srvSearch.addEventListener('blur', () => {
+                setTimeout(() => {
+                    const box = document.getElementById('serviceSuggestionsBox');
+                    if (box) box.classList.add('d-none');
+                }, 180);
+            });
+        }
+
+        document.getElementById('mobileWalkInForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            submitMobileWalkIn();
+        });
+    });
+</script>
+</body>
+</html>

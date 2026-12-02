@@ -4690,13 +4690,28 @@
                                         ),
                                         h('div', { className: 'col-md-4' },
                                             h('label', { className: 'form-label small fw-bold text-secondary mb-1' }, 'Time Slot:'),
-                                            h('select', {
-                                                className: 'form-select form-select-sm',
-                                                value: rescheduleData.time,
-                                                onChange: (e) => setRescheduleData(prev => ({ ...prev, time: e.target.value }))
-                                            },
-                                                timeTicks.map(t => h('option', { key: t.value24, value: t.value24 }, t.label12))
-                                            )
+                                            (() => {
+                                                const slots = [];
+                                                for (let m = DEFAULT_OPEN_HOUR * 60; m <= DEFAULT_CLOSE_HOUR * 60 - 15; m += 15) {
+                                                    const hh = String(Math.floor(m / 60)).padStart(2, '0');
+                                                    const mm = String(m % 60).padStart(2, '0');
+                                                    slots.push({ value24: `${hh}:${mm}`, label12: formatMinutesToTimeLabel(m) });
+                                                }
+                                                if (rescheduleData.time && !slots.some(s => s.value24 === rescheduleData.time)) {
+                                                    const [rh, rm] = String(rescheduleData.time).split(':').map(Number);
+                                                    const lbl = Number.isFinite(rh) && Number.isFinite(rm)
+                                                        ? formatMinutesToTimeLabel(rh * 60 + rm)
+                                                        : rescheduleData.time;
+                                                    slots.unshift({ value24: rescheduleData.time, label12: lbl });
+                                                }
+                                                return h('select', {
+                                                    className: 'form-select form-select-sm',
+                                                    value: rescheduleData.time,
+                                                    onChange: (e) => setRescheduleData(prev => ({ ...prev, time: e.target.value }))
+                                                },
+                                                    slots.map(t => h('option', { key: t.value24, value: t.value24 }, t.label12))
+                                                );
+                                            })()
                                         ),
                                         h('div', { className: 'col-md-4' },
                                             h('label', { className: 'form-label small fw-bold text-secondary mb-1' }, 'Staff:'),

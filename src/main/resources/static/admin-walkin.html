@@ -313,6 +313,9 @@
             </div>
         </div>
 
+        <!-- Inline Technician Day-Off / Shift / Conflict Warning -->
+        <div id="techAvailabilityWarning" class="alert alert-warning border-warning-subtle rounded-3 py-2 px-3 mb-3 small d-none" role="alert"></div>
+
         <!-- 5. Optional Notes -->
         <div class="mb-1">
             <label for="walkInNotes" class="walkin-label">
@@ -367,6 +370,8 @@
     let servicesCatalog = [];
     let staffCatalog = [];
     let selectedServices = [];
+    let todayDaysOffSet = new Set();
+    let todayAppointments = [];
 
     // --- STAFF & ADMIN ROUTE GUARD ---
     (function() {
@@ -493,6 +498,7 @@
             selectedServices.push(srv);
         }
         renderSelectedServiceChips();
+        renderTechDropdownOptions();
         const searchInput = document.getElementById('walkInServiceSearch');
         const box = document.getElementById('serviceSuggestionsBox');
         if (searchInput) searchInput.value = '';
@@ -502,6 +508,7 @@
     function removeSelectedService(serviceId) {
         selectedServices = selectedServices.filter(s => Number(s.id) !== Number(serviceId));
         renderSelectedServiceChips();
+        renderTechDropdownOptions();
     }
 
     function renderServiceSuggestions(queryRaw) {
@@ -567,15 +574,150 @@
         if (el) el.classList.add('d-none');
     }
 
+    function parseTimeToMinutes(hhmm) {
+        if (!hhmm || !String(hhmm).includes(':')) return null;
+        const [h, m] = String(hhmm).split(':').map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+        return h * 60 + m;
+    }
+
+    function getSelectedDurationMinutes() {
+        if (selectedServices.length > 0) {
+            return selectedServices.reduce((sum, s) => sum + (Number(s.durationMinutes) || 45), 0);
+        }
+        if (servicesCatalog.length > 0) {
+            return Number(servicesCatalog[0].durationMinutes) || 45;
+        }
+        return 45;
+    }
+
+    function getTechStatusAtSelectedTime(tech) {
+        if (!tech || tech.id == null) return { status: 'available', reason: '' };
+        const techId = Number(tech.id);
+        const techName = tech.name || tech.username || 'Selected technician';
+
+        if (todayDaysOffSet.has(techId)) {
+            return {
+                status: 'off',
+                tag: 'Off Today',
+                reason: `${techName} is marked OFF today.`
+            };
+        }
+
+        const timeSelect = document.getElementById('walkInTime');
+        const startMins = parseTimeToMinutes(timeSelect ? timeSelect.value : '10:00');
+        const duration = getSelectedDurationMinutes();
+        if (startMins == null) return { status: 'available', reason: '' };
+        const endMins = startMins + duration;
+
+        const shiftStart = parseTimeToMinutes(tech.shiftStartTime) ?? (10 * 60);
+        const shiftEnd = parseTimeToMinutes(tech.shiftEndTime) ?? (19 * 60);
+        if (startMins < shiftStart || endMins > shiftEnd) {
+            return {
+                status: 'outside_shift',
+                tag: 'Outside Shift',
+                reason: `${techName}'s shift is ${formatMinutes12(shiftStart)} – ${formatMinutes12(shiftEnd)} (${formatMinutes12(startMins)}–${formatMinutes12(endMins)} falls outside shift).`
+            };
+        }
+
+        const bufferMins = 15;
+        const conflictingApt = todayAppointments.find(apt => {
+            if (!apt || !apt.nailTech || Number(apt.nailTech.id) !== techId) return false;
+            const st = String(apt.status || '').toUpperCase();
+            if (st === 'CANCELLED' || st === 'NO_SHOW') return false;
+            const dt = new Date(apt.appointmentTime);
+            if (Number.isNaN(dt.getTime())) return false;
+            const aptStart = dt.getHours() * 60 + dt.getMinutes();
+            const aptDur = (apt.service && Number(apt.service.durationMinutes)) || 45;
+            const aptEnd = aptStart + aptDur;
+            return startMins < (aptEnd + bufferMins) && (endMins + bufferMins) > aptStart;
+        });
+
+        if (conflictingApt) {
+            const dt = new Date(conflictingApt.appointmentTime);
+            const cStart = dt.getHours() * 60 + dt.getMinutes();
+            const cName = conflictingApt.customerName || 'another guest';
+            return {
+                status: 'busy',
+                tag: 'Busy',
+                reason: `${techName} already has ${cName} at ${formatMinutes12(cStart)} (conflicts with ${formatMinutes12(startMins)}).`
+            };
+        }
+
+        return { status: 'available', tag: '', reason: '' };
+    }
+
+    function renderTechDropdownOptions() {
+        const techSelect = document.getElementById('walkInTech');
+        if (!techSelect) return;
+        const currentVal = techSelect.value;
+
+        techSelect.innerHTML = `<option value="">Anyone Available</option>` + staffCatalog.map(t => {
+            const info = getTechStatusAtSelectedTime(t);
+            const baseName = t.name || t.username || 'Technician';
+            const label = info.tag ? `${baseName} (${info.tag})` : baseName;
+            return `<option value="${t.id}">${escapeHtml(label)}</option>`;
+        }).join('');
+
+        if (currentVal && Array.from(techSelect.options).some(o => o.value === currentVal)) {
+            techSelect.value = currentVal;
+        }
+        updateTechAvailabilityWarning();
+    }
+
+    function updateTechAvailabilityWarning() {
+        const warnEl = document.getElementById('techAvailabilityWarning');
+        const techSelect = document.getElementById('walkInTech');
+        if (!warnEl || !techSelect) return;
+
+        const techIdVal = techSelect.value ? Number(techSelect.value) : null;
+        if (!techIdVal) {
+            // Check if ANY tech is available when "Anyone Available" is selected
+            if (staffCatalog.length > 0) {
+                const freeCount = staffCatalog.filter(t => getTechStatusAtSelectedTime(t).status === 'available').length;
+                if (freeCount === 0) {
+                    warnEl.className = 'alert alert-warning border-warning-subtle rounded-3 py-2 px-3 mb-3 small';
+                    warnEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Heads up:</strong> All technicians appear busy or off at this time. Walk-in will still queue under <strong>Anyone Available</strong>.`;
+                    return;
+                }
+            }
+            warnEl.classList.add('d-none');
+            warnEl.innerHTML = '';
+            return;
+        }
+
+        const tech = staffCatalog.find(t => Number(t.id) === techIdVal);
+        const info = getTechStatusAtSelectedTime(tech);
+        if (info.status === 'available') {
+            warnEl.classList.add('d-none');
+            warnEl.innerHTML = '';
+            return;
+        }
+
+        const isOff = info.status === 'off';
+        warnEl.className = `alert ${isOff ? 'alert-danger border-danger-subtle' : 'alert-warning border-warning-subtle'} rounded-3 py-2 px-3 mb-3 small`;
+        warnEl.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i><strong>${escapeHtml(info.tag)}:</strong> ${escapeHtml(info.reason)} Submitting will manually override the schedule.`;
+    }
+
     async function loadCatalogs() {
         try {
-            const [srvRes, staffRes] = await Promise.all([
+            const todayKey = getTodayDateKey();
+            const [srvRes, staffRes, daysOffRes] = await Promise.all([
                 fetch('/api/services', { headers: getHeaders() }),
-                fetch('/api/nail-techs', { headers: getHeaders() })
+                fetch('/api/nail-techs', { headers: getHeaders() }),
+                fetch(`/api/nail-techs/days-off?date=${encodeURIComponent(todayKey)}`, { headers: getHeaders() })
             ]);
             if (srvRes.ok) {
                 const sData = await srvRes.json();
                 servicesCatalog = Array.isArray(sData) ? sData : [];
+            }
+            if (daysOffRes.ok) {
+                const dData = await daysOffRes.json();
+                todayDaysOffSet = new Set(
+                    (Array.isArray(dData) ? dData : [])
+                        .map(item => Number(item && item.staffId))
+                        .filter(id => Number.isFinite(id) && id > 0)
+                );
             }
             if (staffRes.ok) {
                 const tData = await staffRes.json();
@@ -584,12 +726,7 @@
                         String(a.name || a.username || '').localeCompare(String(b.name || b.username || ''), undefined, { sensitivity: 'base' })
                     )
                     : [];
-                const techSelect = document.getElementById('walkInTech');
-                if (techSelect) {
-                    techSelect.innerHTML = `<option value="">Anyone Available</option>` + staffCatalog.map(t =>
-                        `<option value="${t.id}">${escapeHtml(t.name || t.username)}</option>`
-                    ).join('');
-                }
+                renderTechDropdownOptions();
             }
         } catch (err) {
             console.error('Failed loading services/staff:', err);
@@ -606,9 +743,15 @@
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const allAppts = await res.json();
             const todayKey = getTodayDateKey();
-            const todaysWalkIns = (Array.isArray(allAppts) ? allAppts : [])
+            todayAppointments = (Array.isArray(allAppts) ? allAppts : [])
                 .filter(a => a && a.appointmentTime && String(a.appointmentTime).startsWith(todayKey))
-                .filter(a => String(a.status || '').toUpperCase() !== 'CANCELLED')
+                .filter(a => {
+                    const st = String(a.status || '').toUpperCase();
+                    return st !== 'CANCELLED' && st !== 'NO_SHOW';
+                });
+            renderTechDropdownOptions();
+
+            const todaysWalkIns = [...todayAppointments]
                 .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))
                 .slice(0, 8);
 
@@ -687,6 +830,19 @@
         const selectedTechObj = techIdVal ? staffCatalog.find(t => Number(t.id) === techIdVal) : null;
         const techNameLabel = selectedTechObj ? (selectedTechObj.name || selectedTechObj.username) : 'Anyone Available';
 
+        // Safeguard: confirm before manually overriding a technician who is off today, outside shift, or busy
+        if (selectedTechObj) {
+            const techStatus = getTechStatusAtSelectedTime(selectedTechObj);
+            if (techStatus.status !== 'available') {
+                const proceed = window.confirm(
+                    `${techStatus.tag}: ${techStatus.reason}\n\nDo you still want to manually override and book ${techNameLabel}?`
+                );
+                if (!proceed) {
+                    return;
+                }
+            }
+        }
+
         const todayKey = getTodayDateKey();
         const timeVal = timeSelect.value || '10:00';
         const appointmentTimeStr = `${todayKey}T${timeVal}:00`;
@@ -752,6 +908,7 @@
             selectedServices = [];
             renderSelectedServiceChips();
             populateStoreTimeDropdown();
+            updateTechAvailabilityWarning();
 
             window.scrollTo({ top: 0, behavior: 'smooth' });
             await loadTodayRecentWalkIns();
@@ -771,6 +928,21 @@
         window.location.href = '/';
     }
 
+    async function syncTenantBranding() {
+        try {
+            if (typeof TenantTheme !== 'undefined' && TenantTheme.syncFromApi) {
+                const cfg = await TenantTheme.syncFromApi(activeTenant);
+                if (cfg && cfg.salonName) {
+                    const titleEl = document.getElementById('pageTitle');
+                    if (titleEl) titleEl.textContent = `Walk-In Check-In - ${cfg.salonName}`;
+                    document.title = `Walk-In Check-In - ${cfg.salonName}`;
+                }
+            }
+        } catch (err) {
+            console.warn('Tenant branding sync skipped:', err);
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         const now = new Date();
         const subEl = document.getElementById('todayDateSubtitle');
@@ -778,9 +950,19 @@
             subEl.textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
         }
 
+        syncTenantBranding();
         populateStoreTimeDropdown();
         loadCatalogs();
         loadTodayRecentWalkIns();
+
+        const techEl = document.getElementById('walkInTech');
+        if (techEl) {
+            techEl.addEventListener('change', () => updateTechAvailabilityWarning());
+        }
+        const timeEl = document.getElementById('walkInTime');
+        if (timeEl) {
+            timeEl.addEventListener('change', () => renderTechDropdownOptions());
+        }
 
         const phoneEl = document.getElementById('walkInPhone');
         if (phoneEl) {

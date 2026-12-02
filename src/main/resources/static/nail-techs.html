@@ -295,11 +295,11 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <label for="techShiftStart" class="form-label extra-small text-muted mb-1">Start Time</label>
-                            <input type="time" class="form-control rounded-3" id="techShiftStart" value="10:00">
+                            <select class="form-select rounded-3" id="techShiftStart"></select>
                         </div>
                         <div class="col-6">
                             <label for="techShiftEnd" class="form-label extra-small text-muted mb-1">End Time</label>
-                            <input type="time" class="form-control rounded-3" id="techShiftEnd" value="19:00">
+                            <select class="form-select rounded-3" id="techShiftEnd"></select>
                         </div>
                     </div>
                     <div class="d-flex flex-wrap gap-1 mt-2">
@@ -622,8 +622,35 @@
         ).join('')}</div>`;
     }
 
+    function populateShiftTimeDropdowns() {
+        const startSel = document.getElementById('techShiftStart');
+        const endSel = document.getElementById('techShiftEnd');
+        if (!startSel || !endSel) return;
+
+        // 15-minute interval options across salon operating hours (10:00 AM – 7:00 PM)
+        const startOptions = [];
+        const endOptions = [];
+        for (let m = 10 * 60; m <= 19 * 60; m += 15) {
+            const hh = String(Math.floor(m / 60)).padStart(2, '0');
+            const mm = String(m % 60).padStart(2, '0');
+            const val = `${hh}:${mm}`;
+            const label = formatTime24To12(val);
+            if (m <= 18 * 60 + 45) {
+                startOptions.push(`<option value="${val}">${label}</option>`);
+            }
+            if (m >= 10 * 60 + 15) {
+                endOptions.push(`<option value="${val}">${label}</option>`);
+            }
+        }
+        startSel.innerHTML = startOptions.join('');
+        endSel.innerHTML = endOptions.join('');
+        startSel.value = '10:00';
+        endSel.value = '19:00';
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         techModalInstance = new bootstrap.Modal(document.getElementById('techModal'));
+        populateShiftTimeDropdowns();
         renderSpecialtyDropdownCheckboxes();
         loadBranding();
         loadNailTechs();
@@ -718,9 +745,22 @@
         return `${h12}:${String(m).padStart(2, '0')} ${period}`;
     }
 
+    function setShiftSelectValue(selectId, value, fallback) {
+        const el = document.getElementById(selectId);
+        if (!el) return;
+        const target = value || fallback;
+        if (!Array.from(el.options).some(opt => opt.value === target)) {
+            const opt = document.createElement('option');
+            opt.value = target;
+            opt.textContent = formatTime24To12(target);
+            el.appendChild(opt);
+        }
+        el.value = target;
+    }
+
     function setShiftPreset(startVal, endVal) {
-        document.getElementById('techShiftStart').value = startVal;
-        document.getElementById('techShiftEnd').value = endVal;
+        setShiftSelectValue('techShiftStart', startVal, '10:00');
+        setShiftSelectValue('techShiftEnd', endVal, '19:00');
     }
 
     function setCommissionChip(rate) {
@@ -732,8 +772,8 @@
         document.getElementById('techName').value = '';
         document.getElementById('techEmail').value = '';
         setSelectedSpecialties([]);
-        document.getElementById('techShiftStart').value = '10:00';
-        document.getElementById('techShiftEnd').value = '19:00';
+        setShiftSelectValue('techShiftStart', '10:00', '10:00');
+        setShiftSelectValue('techShiftEnd', '19:00', '19:00');
         document.getElementById('techCommissionRate').value = '60';
         document.getElementById('modalTitle').innerText = 'Add New Nail Technician';
         techModalInstance.show();
@@ -744,8 +784,8 @@
         document.getElementById('techName').value = name;
         document.getElementById('techEmail').value = email;
         setSelectedSpecialties(parseSpecialtyString(specialty));
-        document.getElementById('techShiftStart').value = shiftStartTime || '10:00';
-        document.getElementById('techShiftEnd').value = shiftEndTime || '19:00';
+        setShiftSelectValue('techShiftStart', shiftStartTime, '10:00');
+        setShiftSelectValue('techShiftEnd', shiftEndTime, '19:00');
         document.getElementById('techCommissionRate').value = (commissionRate != null) ? commissionRate : '60';
         document.getElementById('modalTitle').innerText = 'Edit Nail Technician';
         techModalInstance.show();

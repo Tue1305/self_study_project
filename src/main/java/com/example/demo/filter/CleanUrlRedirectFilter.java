@@ -27,6 +27,7 @@ public class CleanUrlRedirectFilter extends OncePerRequestFilter {
             Map.entry("/admin-dashboard.html", "/admin/dashboard"),
             Map.entry("/admin-calendar.html", "/admin/calendar"),
             Map.entry("/admin-customers.html", "/admin/customers"),
+            Map.entry("/admin-walkin.html", "/admin/walkin"),
             Map.entry("/nail-techs.html", "/admin/nail-techs"),
             Map.entry("/booking.html", "/book"),
             Map.entry("/services.html", "/services"),

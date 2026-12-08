@@ -147,7 +147,113 @@ public class AppointmentController {
                 });
             }
         }
+        populatePreviousStaffHints(list);
         return list;
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN', 'ROLE_STAFF', 'STAFF', 'ROLE_NAIL_TECH')")
+    @GetMapping("/anyone-queue")
+    public List<Map<String, Object>> getAnyoneAvailableQueue(HttpServletRequest request) {
+        String tenantId = tenantContextResolver.resolveTenantId(request);
+        List<Appointment> list = appointmentRepository.findAllByTenantId(tenantId);
+        populatePreviousStaffHints(list);
+
+        List<Map<String, Object>> queue = new ArrayList<>();
+        list.stream()
+                .filter(apt -> apt.getStatus() != Appointment.AppointmentStatus.CANCELLED
+                        && apt.getStatus() != Appointment.AppointmentStatus.COMPLETED
+                        && apt.getStatus() != Appointment.AppointmentStatus.NO_SHOW)
+                .filter(apt -> apt.getNailTech() == null
+                        || (apt.getNotes() != null && apt.getNotes().contains("[ANYONE AVAILABLE]")))
+                .sorted(java.util.Comparator.comparing(Appointment::getAppointmentTime,
+                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .forEach(apt -> {
+                    Map<String, Object> dto = new LinkedHashMap<>();
+                    dto.put("id", apt.getId());
+                    dto.put("customerName", apt.getCustomerName());
+                    dto.put("customerPhone", apt.getCustomerPhone());
+                    dto.put("customerEmail", apt.getCustomerEmail());
+                    dto.put("appointmentTime", apt.getAppointmentTime() != null ? apt.getAppointmentTime().toString() : null);
+                    dto.put("serviceId", apt.getService() != null ? apt.getService().getId() : null);
+                    dto.put("serviceName", apt.getService() != null ? apt.getService().getName() : null);
+                    dto.put("durationMinutes", apt.getService() != null ? apt.getService().getDurationMinutes() : 45);
+                    dto.put("notes", apt.getNotes());
+                    dto.put("staffId", apt.getNailTech() != null ? apt.getNailTech().getId() : null);
+                    dto.put("unassigned", apt.getNailTech() == null);
+                    dto.put("previousStaffId", apt.getPreviousStaffId());
+                    dto.put("previousStaffName", apt.getPreviousStaffName());
+                    queue.add(dto);
+                });
+        return queue;
+    }
+
+    private void populatePreviousStaffHints(List<Appointment> allAppts) {
+        if (allAppts == null || allAppts.isEmpty()) return;
+
+        Map<String, UserEntity> latestTechByEmail = new HashMap<>();
+        Map<String, UserEntity> latestTechByPhone = new HashMap<>();
+
+        allAppts.stream()
+                .filter(a -> a != null && a.getStatus() == Appointment.AppointmentStatus.COMPLETED)
+                .filter(a -> a.getNailTech() != null && a.getNailTech().getId() != null)
+                .sorted((a, b) -> {
+                    LocalDateTime ta = a.getAppointmentTime();
+                    LocalDateTime tb = b.getAppointmentTime();
+                    if (ta == null && tb == null) return 0;
+                    if (ta == null) return 1;
+                    if (tb == null) return -1;
+                    return tb.compareTo(ta);
+                })
+                .forEach(a -> {
+                    String emailKey = normalizeCustomerEmailKey(a.getCustomerEmail());
+                    if (emailKey != null) {
+                        latestTechByEmail.putIfAbsent(emailKey, a.getNailTech());
+                    }
+                    String phoneKey = normalizeCustomerPhoneKey(a.getCustomerPhone());
+                    if (phoneKey != null) {
+                        latestTechByPhone.putIfAbsent(phoneKey, a.getNailTech());
+                    }
+                });
+
+        for (Appointment apt : allAppts) {
+            if (apt == null) continue;
+            boolean isUnassignedOrAnyone = apt.getNailTech() == null
+                    || (apt.getNotes() != null && apt.getNotes().contains("[ANYONE AVAILABLE]"));
+            if (!isUnassignedOrAnyone) continue;
+
+            UserEntity prevTech = null;
+            String emailKey = normalizeCustomerEmailKey(apt.getCustomerEmail());
+            if (emailKey != null) {
+                prevTech = latestTechByEmail.get(emailKey);
+            }
+            if (prevTech == null) {
+                String phoneKey = normalizeCustomerPhoneKey(apt.getCustomerPhone());
+                if (phoneKey != null) {
+                    prevTech = latestTechByPhone.get(phoneKey);
+                }
+            }
+            if (prevTech != null) {
+                apt.setPreviousStaffId(prevTech.getId());
+                String prevName = (prevTech.getName() != null && !prevTech.getName().isBlank())
+                        ? prevTech.getName()
+                        : prevTech.getUsername();
+                apt.setPreviousStaffName(prevName);
+            }
+        }
+    }
+
+    private String normalizeCustomerEmailKey(String email) {
+        if (email == null) return null;
+        String norm = email.trim().toLowerCase();
+        if (norm.isEmpty() || "walkin@salon.com".equals(norm)) return null;
+        return norm;
+    }
+
+    private String normalizeCustomerPhoneKey(String phone) {
+        if (phone == null) return null;
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.length() < 7 || "5550000000".equals(digits)) return null;
+        return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
     }
 
     /**
@@ -648,6 +754,7 @@ public class AppointmentController {
                     }
 
                     // Phase B: Match "Anyone Available" guests (longest duration first) to N distinct unclaimed free technicians
+                    // while reserving capacity for any unassigned ("Anyone Available") bookings already in the queue.
                     List<ParallelGuestTrack> anyoneTracks = guestTracks.stream()
                             .filter(gt -> gt.requestedTechId == null)
                             .sorted((a, b) -> Integer.compare(b.durationMinutes, a.durationMinutes))
@@ -655,7 +762,7 @@ public class AppointmentController {
 
                     for (ParallelGuestTrack track : anyoneTracks) {
                         LocalDateTime gEnd = slotStart.plusMinutes(track.durationMinutes);
-                        UserEntity matchedTech = null;
+                        List<UserEntity> candidateFreeTechs = new ArrayList<>();
                         for (UserEntity candidate : workingTenantTechs) {
                             if (candidate.getId() == null || claimedTechIds.contains(candidate.getId())) continue;
                             if (!isWithinTechShift(candidate, slotStart, gEnd, closingGraceMins, lastIntakeBeforeCloseMins, true)) continue;
@@ -666,21 +773,18 @@ public class AppointmentController {
                                     hasOverlapWithBuffer(a, slotStart, gEnd, effectiveBuffer)
                             );
                             if (!busy) {
-                                matchedTech = candidate;
-                                break;
+                                candidateFreeTechs.add(candidate);
                             }
                         }
 
+                        int unassignedOverlap = countOverlappingUnassignedAppointments(slotStart, gEnd, effectiveBuffer, dayAppointments, null);
+                        UserEntity matchedTech = (candidateFreeTechs.size() > unassignedOverlap) ? candidateFreeTechs.get(0) : null;
+
                         boolean gAvail = (matchedTech != null);
-                        String resolvedName = "Anyone Available";
-                        Long resolvedId = null;
                         String gMsg;
                         if (matchedTech != null) {
                             claimedTechIds.add(matchedTech.getId());
-                            resolvedId = matchedTech.getId();
-                            resolvedName = (matchedTech.getName() != null && !matchedTech.getName().isBlank())
-                                    ? matchedTech.getName() : matchedTech.getUsername();
-                            gMsg = "Guest " + track.guestNumber + ": " + resolvedName + " (" + label12 + " – " + formatTime12Hour(gEnd) + ")";
+                            gMsg = "Guest " + track.guestNumber + ": Anyone Available (Assigned at check-in) (" + label12 + " – " + formatTime12Hour(gEnd) + ")";
                         } else {
                             slotAvailable = false;
                             gMsg = "Need " + effectiveGuestCount + " specialists free simultaneously at " + label12 + " (only " + claimedTechIds.size() + " available)";
@@ -695,8 +799,8 @@ public class AppointmentController {
                         gb.put("durationMinutes", track.durationMinutes);
                         gb.put("windowStart", label12);
                         gb.put("windowEnd", formatTime12Hour(gEnd));
-                        gb.put("techId", resolvedId);
-                        gb.put("techName", gAvail ? resolvedName : "Anyone Available");
+                        gb.put("techId", null);
+                        gb.put("techName", "Anyone Available");
                         gb.put("isAnyoneAvailable", true);
                         gb.put("available", gAvail);
                         gb.put("message", gMsg);
@@ -945,16 +1049,19 @@ public class AppointmentController {
                             }
                         }
                     } else {
-                        // "Anyone Available": check if at least one qualified non-off technician is within shift and free for this segment
-                        boolean atLeastOneFree = !workingTenantTechs.isEmpty() && workingTenantTechs.stream().anyMatch(t ->
-                                isWithinTechShift(t, blockStart, blockEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntakeOnBlock) &&
-                                dayAppointments.stream().noneMatch(a ->
+                        // "Anyone Available": check if at least one qualified non-off technician is within shift and free
+                        // after accounting for unassigned ("Anyone Available") queue capacity at this window
+                        List<UserEntity> freeTechsForBlock = workingTenantTechs.stream()
+                                .filter(t -> isWithinTechShift(t, blockStart, blockEnd, closingGraceMins, lastIntakeBeforeCloseMins, enforceIntakeOnBlock))
+                                .filter(t -> dayAppointments.stream().noneMatch(a ->
                                         a.getNailTech() != null &&
                                         a.getNailTech().getId() != null &&
                                         a.getNailTech().getId().equals(t.getId()) &&
                                         hasOverlapWithBuffer(a, blockStart, blockEnd, effectiveBuffer)
-                                )
-                        );
+                                ))
+                                .collect(Collectors.toList());
+                        int unassignedOverlap = countOverlappingUnassignedAppointments(blockStart, blockEnd, effectiveBuffer, dayAppointments, null);
+                        boolean atLeastOneFree = (freeTechsForBlock.size() - unassignedOverlap) >= 1;
                         if (!atLeastOneFree) {
                             blockAvailable = false;
                             isAvailable = false;
@@ -1133,7 +1240,8 @@ public class AppointmentController {
                             freeSpecialists.add(tName);
                         }
                     }
-                    boolean anyoneAvailableAtSlot = !freeSpecialists.isEmpty();
+                    int unassignedOverlap = countOverlappingUnassignedAppointments(segStart, segEnd, effectiveBuffer, dayAppointments, null);
+                    boolean anyoneAvailableAtSlot = (freeSpecialists.size() - unassignedOverlap) >= 1;
                     String statusMessage;
 
                     if (seg.techId != null && seg.techId > 0) {
@@ -1538,6 +1646,33 @@ public class AppointmentController {
         } catch (Exception ignored) {
             return "10:00 AM – 7:00 PM";
         }
+    }
+
+    private int countOverlappingUnassignedAppointments(
+            LocalDateTime start,
+            LocalDateTime end,
+            int bufferMinutes,
+            List<Appointment> dbAppts,
+            List<Appointment> batchAppts
+    ) {
+        int count = 0;
+        if (dbAppts != null) {
+            count += (int) dbAppts.stream()
+                    .filter(a -> a.getStatus() != Appointment.AppointmentStatus.CANCELLED
+                            && a.getStatus() != Appointment.AppointmentStatus.NO_SHOW)
+                    .filter(a -> a.getNailTech() == null)
+                    .filter(a -> hasOverlapWithBuffer(a, start, end, bufferMinutes))
+                    .count();
+        }
+        if (batchAppts != null) {
+            count += (int) batchAppts.stream()
+                    .filter(a -> a.getStatus() != Appointment.AppointmentStatus.CANCELLED
+                            && a.getStatus() != Appointment.AppointmentStatus.NO_SHOW)
+                    .filter(a -> a.getNailTech() == null)
+                    .filter(a -> hasOverlapWithBuffer(a, start, end, 0))
+                    .count();
+        }
+        return count;
     }
 
     private boolean isTechBusyAtWindow(
@@ -1971,6 +2106,7 @@ public class AppointmentController {
 
                 for (PlannedValidationBlock vb : orderedBlocks) {
                     PlannedBookingLine firstLine = vb.lines.get(0);
+                    UserEntity virtualCapacityTech = null;
                     if (vb.isSpecificTech) {
                         UserEntity blockTech = firstLine.nailTech;
                         Long checkTechId = blockTech.getId();
@@ -1987,9 +2123,11 @@ public class AppointmentController {
                             return ResponseEntity.status(HttpStatus.CONFLICT)
                                     .body(Map.of("message", tName + " is already booked or assigned to another guest at " + formatTime12Hour(vb.blockStart) + ". Please choose another time or specialist."));
                         }
+                        virtualCapacityTech = blockTech;
                     } else if (!tenantTechs.isEmpty()) {
-                        // Anyone Available mode: find a distinct free specialist not already claimed by another guest
-                        UserEntity freeTech = null;
+                        // Anyone Available mode: verify capacity exists (accounting for assigned + unassigned queue bookings)
+                        // while keeping nailTech = null so the booking stays unassigned in the front-desk queue.
+                        List<UserEntity> freeTechsForWindow = new ArrayList<>();
                         for (UserEntity tech : tenantTechs) {
                             if (tech.getId() == null) continue;
                             if (staffDayOffRepository != null && staffDayOffRepository.existsByTenantIdAndStaffIdAndOffDate(tenantId, tech.getId(), vb.blockStart.toLocalDate())) {
@@ -2000,26 +2138,26 @@ public class AppointmentController {
                             }
                             boolean busy = isTechBusyAtWindow(tech.getId(), vb.blockStart, vb.blockEnd, 15, dayAppts, simulatedBatchAppts);
                             if (!busy) {
-                                freeTech = tech;
-                                break;
+                                freeTechsForWindow.add(tech);
                             }
                         }
-                        if (freeTech == null) {
+                        int unassignedOverlap = countOverlappingUnassignedAppointments(vb.blockStart, vb.blockEnd, 15, dayAppts, null);
+                        if (freeTechsForWindow.size() <= unassignedOverlap) {
                             return ResponseEntity.status(HttpStatus.CONFLICT)
                                     .body(Map.of("message", isGroupBooking
                                             ? ("Not enough distinct specialists are available simultaneously at " + formatTime12Hour(vb.blockStart) + " for all " + guestItems.size() + " guests. Please choose another time.")
                                             : ("All specialists are booked for " + firstLine.service.getName() + " at " + formatTime12Hour(vb.blockStart) + ". Please choose another time.")));
                         }
-                        for (PlannedBookingLine bl : vb.lines) {
-                            bl.nailTech = freeTech;
-                        }
+                        // Claim one virtual tech in simulatedBatchAppts for remaining guests in this group,
+                        // but keep bl.nailTech = null so the persisted appointment remains unassigned!
+                        virtualCapacityTech = freeTechsForWindow.get(0);
                     }
 
                     // Claim this technician's window in simulatedBatchAppts so no other guest in this group can reuse them
                     for (PlannedBookingLine bl : vb.lines) {
                         Appointment sim = new Appointment();
                         sim.setAppointmentTime(bl.startTime);
-                        sim.setNailTech(bl.nailTech);
+                        sim.setNailTech(virtualCapacityTech != null ? virtualCapacityTech : bl.nailTech);
                         ServiceEntity durSrv = new ServiceEntity();
                         durSrv.setDurationMinutes(bl.durationMinutes);
                         sim.setService(durSrv);
@@ -2192,7 +2330,7 @@ public class AppointmentController {
                         singleApptTime.toLocalDate().atStartOfDay(),
                         singleApptTime.toLocalDate().plusDays(1).atStartOfDay()
                 );
-                UserEntity freeTech = null;
+                int freeTechCount = 0;
                 for (UserEntity tech : tenantTechs) {
                     if (tech.getId() == null) continue;
                     if (staffDayOffRepository != null && staffDayOffRepository.existsByTenantIdAndStaffIdAndOffDate(tenantId, tech.getId(), singleApptTime.toLocalDate())) {
@@ -2200,15 +2338,15 @@ public class AppointmentController {
                     }
                     boolean busy = isTechBusyAtWindow(tech.getId(), singleApptTime, singleSlotEnd, 15, dayAppts, null);
                     if (!busy) {
-                        freeTech = tech;
-                        break;
+                        freeTechCount++;
                     }
                 }
-                if (freeTech == null) {
+                int unassignedOverlap = countOverlappingUnassignedAppointments(singleApptTime, singleSlotEnd, 15, dayAppts, null);
+                if (freeTechCount <= unassignedOverlap) {
                     return ResponseEntity.status(HttpStatus.CONFLICT)
                             .body(Map.of("message", "All specialists are booked at the selected time slot. Please choose another time or specialist."));
                 }
-                resolvedTech = freeTech;
+                // Keep resolvedTech = null so "Anyone Available" stays unassigned in the front-desk queue
             }
         }
 

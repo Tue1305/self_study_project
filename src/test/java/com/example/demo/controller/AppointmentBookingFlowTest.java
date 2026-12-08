@@ -610,7 +610,7 @@ class AppointmentBookingFlowTest {
     }
 
     @Test
-    void testAnyoneAvailableAutoAssignsFreeTech() throws Exception {
+    void testAnyoneAvailableStaysUnassignedInQueueWhenTechIsFree() throws Exception {
         UserEntity chloe = new UserEntity();
         chloe.setId(20L);
         chloe.setName("Chloe");
@@ -651,10 +651,10 @@ class AppointmentBookingFlowTest {
                         .content(payload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(901L))
-                .andExpect(jsonPath("$.nailTech.name").value("Chloe"));
+                .andExpect(jsonPath("$.nailTech").isEmpty());
 
-        org.junit.jupiter.api.Assertions.assertNotNull(savedRef.get().getNailTech());
-        org.junit.jupiter.api.Assertions.assertEquals(20L, savedRef.get().getNailTech().getId());
+        org.junit.jupiter.api.Assertions.assertNull(savedRef.get().getNailTech());
+        org.junit.jupiter.api.Assertions.assertTrue(savedRef.get().getNotes().contains("[ANYONE AVAILABLE]"));
     }
 
     @Test
@@ -1104,9 +1104,9 @@ class AppointmentBookingFlowTest {
                 .andExpect(status().isOk());
 
         org.junit.jupiter.api.Assertions.assertEquals(1, savedList.size());
-        // Verify Chloe was auto-assigned since Tony was booked
-        org.junit.jupiter.api.Assertions.assertEquals(20L, savedList.get(0).getNailTech().getId());
-        org.junit.jupiter.api.Assertions.assertEquals("Chloe", savedList.get(0).getNailTech().getName());
+        // Verify Anyone Available stays unassigned (nailTech == null) while Chloe capacity was verified
+        org.junit.jupiter.api.Assertions.assertNull(savedList.get(0).getNailTech());
+        org.junit.jupiter.api.Assertions.assertTrue(savedList.get(0).getNotes().contains("[ANYONE AVAILABLE]"));
     }
 
     @Test
@@ -1194,8 +1194,8 @@ class AppointmentBookingFlowTest {
                 .andExpect(status().isOk());
 
         org.junit.jupiter.api.Assertions.assertEquals(1, savedList.size());
-        org.junit.jupiter.api.Assertions.assertEquals(20L, savedList.get(0).getNailTech().getId());
-        org.junit.jupiter.api.Assertions.assertEquals("Chloe", savedList.get(0).getNailTech().getName());
+        org.junit.jupiter.api.Assertions.assertNull(savedList.get(0).getNailTech());
+        org.junit.jupiter.api.Assertions.assertTrue(savedList.get(0).getNotes().contains("[ANYONE AVAILABLE]"));
     }
 
     @Test
@@ -1729,7 +1729,8 @@ class AppointmentBookingFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mixedPayload))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.lineItems[0].staffId").value(7))
+                .andExpect(jsonPath("$.lineItems[0].staffId").isEmpty())
+                .andExpect(jsonPath("$.lineItems[0].staffName").value("Anyone Available"))
                 .andExpect(jsonPath("$.lineItems[1].staffId").value(8));
 
         // Part B: Attempting to assign BOTH Guest 1 and Guest 2 to Tony at 3:00 PM MUST return 409 Conflict with zero new saves
@@ -1770,5 +1771,125 @@ class AppointmentBookingFlowTest {
                 .andExpect(status().isConflict());
 
         org.junit.jupiter.api.Assertions.assertEquals(savedBeforeConflict, savedList.size());
+    }
+
+    @Test
+    void testAnyoneAvailableQueueConsumesSalonCapacityAndPreventsOverbooking() throws Exception {
+        UserEntity tony = new UserEntity();
+        tony.setId(7L);
+        tony.setName("Tony");
+        tony.setTenantId("default");
+
+        ServiceEntity mani = new ServiceEntity("default", "Manicure", "Mani", new BigDecimal("35.00"), 45);
+        mani.setId(101L);
+
+        // One unassigned "Anyone Available" booking is already sitting in the queue at 2:00 PM
+        Appointment unassignedAt2pm = new Appointment();
+        unassignedAt2pm.setId(881L);
+        unassignedAt2pm.setTenantId("default");
+        unassignedAt2pm.setNailTech(null);
+        unassignedAt2pm.setService(mani);
+        unassignedAt2pm.setAppointmentTime(LocalDateTime.of(2026, 12, 5, 14, 0));
+        unassignedAt2pm.setStatus(Appointment.AppointmentStatus.PENDING);
+        unassignedAt2pm.setNotes("[ANYONE AVAILABLE]");
+
+        when(userRepository.findAllByTenantIdAndRole("default", "ROLE_NAIL_TECH")).thenReturn(List.of(tony));
+        when(serviceRepository.findByTenantIdAndId("default", 101L)).thenReturn(Optional.of(mani));
+        when(appointmentRepository.findByTenantIdAndAppointmentTimeBetween(
+                eq("default"), any(LocalDateTime.class), any(LocalDateTime.class)
+        )).thenReturn(List.of(unassignedAt2pm));
+
+        // 2:00 PM must be unavailable in availability check because the single tech's capacity is consumed by the unassigned queue booking
+        mockMvc.perform(get("/api/appointments/availability")
+                        .header("X-Tenant-ID", "default")
+                        .param("date", "2026-12-05")
+                        .param("clientNow", "2026-12-05T09:00:00")
+                        .param("durationMinutes", "45")
+                        .param("bufferMinutes", "15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableSlots[?(@.value == '14:00:00')].available").value(false));
+
+        // Attempting to book a 2nd "Anyone Available" at 2:00 PM must return 409 Conflict
+        String payload = """
+                {
+                  "appointmentTime": "2026-12-05T14:00:00",
+                  "customerName": "Second Guest",
+                  "customerEmail": "second@example.com",
+                  "customerPhone": "(555) 777-8888",
+                  "serviceIds": [101]
+                }
+                """;
+
+        mockMvc.perform(post("/api/appointments")
+                        .header("X-Tenant-ID", "default")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void testAnyoneAvailableQueuePopulatesPreviousStaffForReturningCustomerAndOmitsForNew() throws Exception {
+        UserEntity tony = new UserEntity();
+        tony.setId(7L);
+        tony.setName("Tony");
+        tony.setTenantId("default");
+
+        ServiceEntity mani = new ServiceEntity("default", "Manicure", "Mani", new BigDecimal("35.00"), 45);
+        mani.setId(101L);
+
+        // Returning customer's past COMPLETED visit with Tony
+        Appointment pastCompleted = new Appointment();
+        pastCompleted.setId(701L);
+        pastCompleted.setTenantId("default");
+        pastCompleted.setCustomerName("Returning Client");
+        pastCompleted.setCustomerEmail("returning@example.com");
+        pastCompleted.setCustomerPhone("(555) 222-3333");
+        pastCompleted.setNailTech(tony);
+        pastCompleted.setService(mani);
+        pastCompleted.setAppointmentTime(LocalDateTime.of(2026, 11, 1, 13, 0));
+        pastCompleted.setStatus(Appointment.AppointmentStatus.COMPLETED);
+
+        // Returning customer's new unassigned Anyone Available booking
+        Appointment returningQueueApt = new Appointment();
+        returningQueueApt.setId(702L);
+        returningQueueApt.setTenantId("default");
+        returningQueueApt.setCustomerName("Returning Client");
+        returningQueueApt.setCustomerEmail("returning@example.com");
+        returningQueueApt.setCustomerPhone("(555) 222-3333");
+        returningQueueApt.setNailTech(null);
+        returningQueueApt.setService(mani);
+        returningQueueApt.setAppointmentTime(LocalDateTime.of(2026, 12, 10, 14, 0));
+        returningQueueApt.setStatus(Appointment.AppointmentStatus.PENDING);
+        returningQueueApt.setNotes("[ANYONE AVAILABLE]");
+
+        // Brand-new customer's unassigned Anyone Available booking
+        Appointment newQueueApt = new Appointment();
+        newQueueApt.setId(703L);
+        newQueueApt.setTenantId("default");
+        newQueueApt.setCustomerName("New Client");
+        newQueueApt.setCustomerEmail("brandnew@example.com");
+        newQueueApt.setCustomerPhone("(555) 999-0000");
+        newQueueApt.setNailTech(null);
+        newQueueApt.setService(mani);
+        newQueueApt.setAppointmentTime(LocalDateTime.of(2026, 12, 10, 15, 0));
+        newQueueApt.setStatus(Appointment.AppointmentStatus.PENDING);
+        newQueueApt.setNotes("[ANYONE AVAILABLE]");
+
+        when(appointmentRepository.findAllByTenantId("default"))
+                .thenReturn(List.of(pastCompleted, returningQueueApt, newQueueApt));
+
+        mockMvc.perform(get("/api/appointments/anyone-queue")
+                        .header("X-Tenant-ID", "default"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(702L))
+                .andExpect(jsonPath("$[0].unassigned").value(true))
+                .andExpect(jsonPath("$[0].staffId").isEmpty())
+                .andExpect(jsonPath("$[0].previousStaffId").value(7L))
+                .andExpect(jsonPath("$[0].previousStaffName").value("Tony"))
+                .andExpect(jsonPath("$[1].id").value(703L))
+                .andExpect(jsonPath("$[1].unassigned").value(true))
+                .andExpect(jsonPath("$[1].staffId").isEmpty())
+                .andExpect(jsonPath("$[1].previousStaffId").isEmpty())
+                .andExpect(jsonPath("$[1].previousStaffName").isEmpty());
     }
 }

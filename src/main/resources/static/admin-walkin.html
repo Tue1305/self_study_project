@@ -751,14 +751,20 @@
                 });
             renderTechDropdownOptions();
 
-            const todaysWalkIns = [...todayAppointments]
+            const isFromWalkInForm = (apt) => {
+                const notes = String(apt && apt.notes ? apt.notes : '');
+                return notes.includes('Walk-in (Phone):') || notes.includes('Walk-in guest (Phone check-in)');
+            };
+
+            const todaysWalkIns = todayAppointments
+                .filter(isFromWalkInForm)
                 .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))
                 .slice(0, 8);
 
             if (countEl) countEl.textContent = String(todaysWalkIns.length);
 
             if (todaysWalkIns.length === 0) {
-                listEl.innerHTML = `<div class="text-center text-muted small py-3">No check-ins recorded yet today.</div>`;
+                listEl.innerHTML = `<div class="text-center text-muted small py-3">No walk-ins recorded from this form yet today.</div>`;
                 return;
             }
 

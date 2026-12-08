@@ -64,6 +64,12 @@ public class Appointment {
     @Enumerated(EnumType.STRING)
     private AppointmentStatus status = AppointmentStatus.PENDING;
 
+    @Transient
+    private Long previousStaffId;
+
+    @Transient
+    private String previousStaffName;
+
     public enum AppointmentStatus {
         PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, RESCHEDULED
     }
@@ -125,4 +131,10 @@ public class Appointment {
 
     public String getTenantId() { return tenantId; }
     public void setTenantId(String tenantId) { this.tenantId = (tenantId == null || tenantId.isBlank()) ? "default" : tenantId.trim().toLowerCase(); }
+
+    public Long getPreviousStaffId() { return previousStaffId; }
+    public void setPreviousStaffId(Long previousStaffId) { this.previousStaffId = previousStaffId; }
+
+    public String getPreviousStaffName() { return previousStaffName; }
+    public void setPreviousStaffName(String previousStaffName) { this.previousStaffName = previousStaffName; }
 }

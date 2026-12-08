@@ -746,6 +746,23 @@
                             </div>
                         </div>
 
+                        <!-- Recommended Add-Ons & Upgrades Prompt (shown once a base service is selected) -->
+                        <div id="addonUpgradePromptCard" class="card border rounded-4 p-3 mb-4 bg-white shadow-sm d-none">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div>
+                                    <div class="fw-bold text-dark small d-flex align-items-center gap-1">
+                                        <i class="bi bi-plus-circle-fill text-pink"></i>
+                                        <span>Recommended Add-Ons &amp; Upgrades</span>
+                                    </div>
+                                    <div class="text-muted" style="font-size: 0.78rem;">
+                                        Add gel removal, nail art, French tip, or callus care now so we reserve enough time for your visit.
+                                    </div>
+                                </div>
+                                <span id="addonSelectedCountBadge" class="badge bg-light text-secondary border rounded-pill">Optional</span>
+                            </div>
+                            <div id="addonUpgradeChips" class="d-flex flex-wrap gap-2"></div>
+                        </div>
+
                         <!-- Regular Inline Next Button at bottom of Step 1 -->
                         <div class="d-flex justify-content-end" id="step1BottomActionRow">
                             <button type="button" class="btn btn-pink px-4 py-2 fw-semibold rounded-3" id="step1NextBtn" onclick="handleStep1Continue()" disabled>
@@ -4084,6 +4101,8 @@
         const activeTotals = bookingState.activeGuestIndex === 0 ? g1Totals : g2Totals;
         document.getElementById('step1NextBtn').disabled = activeTotals.count === 0;
 
+        renderAddonPrompts(activeGuest);
+
         // Floating Action Bar
         const floatingBar = document.getElementById('floatingActionBar');
         const floatingName = document.getElementById('floatingServiceName');
@@ -4099,6 +4118,80 @@
                 floatingBar.classList.remove('visible');
             }
         }
+    }
+
+    const ADDON_KEYWORD_RULES = [
+        { tag: 'Removal', keywords: ['take off', 'removal', 'soak off', 'gel removal'] },
+        { tag: 'Nail Art', keywords: ['nail art', 'french tip', 'chrome', 'ombre', 'design'] },
+        { tag: 'Care Upgrade', keywords: ['callus', 'paraffin', 'cuticle', 'hot stone', 'extra massage'] }
+    ];
+
+    function getMatchingAddonServices() {
+        const list = Array.isArray(bookingState.servicesList) ? bookingState.servicesList : [];
+        return list.filter(srv => {
+            const nameLower = String(srv && srv.name ? srv.name : '').toLowerCase();
+            if (!nameLower || nameLower.includes('combo') || nameLower.includes('package')) return false;
+            return ADDON_KEYWORD_RULES.some(rule => rule.keywords.some(kw => nameLower.includes(kw)));
+        }).slice(0, 8);
+    }
+
+    function toggleAddonService(serviceId) {
+        hideAlert();
+        const found = (bookingState.servicesList || []).find(s => Number(s.id) === Number(serviceId));
+        if (!found) return;
+        const activeGuest = bookingState.guests[bookingState.activeGuestIndex] || bookingState.guests[0];
+        const existingIdx = activeGuest.services.findIndex(s => Number(s.id) === Number(found.id));
+        if (existingIdx >= 0) {
+            const removed = activeGuest.services.splice(existingIdx, 1)[0];
+            cleanUpServiceAssignments(activeGuest, removed.id);
+        } else {
+            activeGuest.services.push(found);
+        }
+        refreshServiceSelectionUI();
+    }
+
+    function renderAddonPrompts(activeGuest) {
+        const card = document.getElementById('addonUpgradePromptCard');
+        const chipsEl = document.getElementById('addonUpgradeChips');
+        const countBadge = document.getElementById('addonSelectedCountBadge');
+        if (!card || !chipsEl) return;
+
+        const guest = activeGuest || bookingState.guests[bookingState.activeGuestIndex] || bookingState.guests[0];
+        const hasBaseService = guest && Array.isArray(guest.services) && guest.services.length > 0;
+        const addons = getMatchingAddonServices();
+
+        if (!hasBaseService || addons.length === 0) {
+            card.classList.add('d-none');
+            chipsEl.innerHTML = '';
+            return;
+        }
+
+        const selectedIds = new Set(guest.services.map(s => Number(s.id)));
+        let selectedAddonCount = 0;
+
+        chipsEl.innerHTML = addons.map(srv => {
+            const isAdded = selectedIds.has(Number(srv.id));
+            if (isAdded) selectedAddonCount++;
+            const price = Number(srv.price || 0).toFixed(0);
+            const dur = Number(srv.durationMinutes || 15);
+            return `
+                <button type="button"
+                        class="btn btn-sm rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 ${isAdded ? 'btn-pink text-white fw-semibold shadow-sm' : 'btn-outline-secondary bg-light text-dark'}"
+                        onclick="toggleAddonService(${srv.id})">
+                    <i class="bi ${isAdded ? 'bi-check-circle-fill' : 'bi-plus-circle'}"></i>
+                    <span>${srv.name}</span>
+                    <span class="badge rounded-pill ${isAdded ? 'bg-white text-pink' : 'bg-white text-muted border'}">+$${price} &bull; ${dur}m</span>
+                </button>
+            `;
+        }).join('');
+
+        if (countBadge) {
+            countBadge.textContent = selectedAddonCount > 0 ? `${selectedAddonCount} added` : 'Optional';
+            countBadge.className = selectedAddonCount > 0
+                ? 'badge bg-danger-subtle text-pink border border-danger-subtle rounded-pill'
+                : 'badge bg-light text-secondary border rounded-pill';
+        }
+        card.classList.remove('d-none');
     }
 
     function switchActiveGuest(guestIdx) {
@@ -4940,7 +5033,9 @@
         document.getElementById('summaryServiceName').innerHTML = serviceListHtml || '—';
 
         const t = guest.selectedStaff || bookingState.selectedStaff;
-        document.getElementById('summaryStaffName').textContent = t ? t.name : '—';
+        document.getElementById('summaryStaffName').textContent = t
+            ? (t.isAnyoneAvailable ? 'Anyone Available (Assigned at check-in)' : t.name)
+            : '—';
         updateSummaryTimeWindowDisplay();
 
         const stationBox = document.getElementById('summaryStationBox');
@@ -5304,7 +5399,7 @@
                     : null;
                 const techName = assignedTech
                     ? (assignedTech.name || assignedTech.username)
-                    : (g.selectedStaff && !g.selectedStaff.isAnyoneAvailable ? g.selectedStaff.name : 'Anyone Available');
+                    : (g.selectedStaff && !g.selectedStaff.isAnyoneAvailable ? g.selectedStaff.name : 'Anyone Available (Assigned at check-in)');
                 const customSlot = (g.serviceTimeSlots && g.serviceTimeSlots[item.key]) || (bookingState.serviceTimeSlots && bookingState.serviceTimeSlots[item.key]);
                 const timeRangeStr = customSlot ? formatTime24ToRangeLabel(customSlot, item.durationMinutes || 45) : '';
                 const lineLabel = timeRangeStr
@@ -5388,10 +5483,14 @@
             ? bookingState.guests.map((g, idx) => {
                 const gLabel = getGuestLabelText(idx, bookingState.guests.length);
                 const li = savedLineItems.find(item => Number(item.guestNumber) === idx + 1);
-                const tName = (li && li.staffName) ? li.staffName : getGuestAssignedTechDisplayName(g);
+                const tName = (li && li.staffId && li.staffName)
+                    ? li.staffName
+                    : (g.selectedStaff && !g.selectedStaff.isAnyoneAvailable ? g.selectedStaff.name : 'Anyone Available (Assigned at check-in)');
                 return `${gLabel}: ${tName}`;
             }).join(' | ')
-            : (bookingState.selectedStaff ? bookingState.selectedStaff.name : 'Anyone Available');
+            : (bookingState.selectedStaff && !bookingState.selectedStaff.isAnyoneAvailable
+                ? bookingState.selectedStaff.name
+                : 'Anyone Available (Assigned at check-in)');
 
         receipt.innerHTML = `
             <div class="d-flex justify-content-between border-bottom pb-2 mb-3">
@@ -5400,7 +5499,7 @@
             </div>
             ${guestsHtml}
             <div class="d-flex justify-content-between border-bottom pb-2 mb-2 gap-2">
-                <span class="text-muted flex-shrink-0">${isGroupReceipt ? 'Parallel Technicians' : 'Technician'}</span>
+                <span class="text-muted flex-shrink-0">${isGroupReceipt ? 'Parallel Specialists' : 'Specialist'}</span>
                 <span class="fw-semibold text-dark text-end">${parallelReceiptStaffSummary}</span>
             </div>
             ${payload.stationPreference ? `

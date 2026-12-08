@@ -2016,8 +2016,7 @@
                 };
             });
 
-            const hasUnassigned = dayAppointments.some(apt => !apt.nailTech || !apt.nailTech.id);
-            if (hasUnassigned || cols.length === 0) {
+            if (cols.length === 0) {
                 cols.push({
                     id: 'tech-unassigned',
                     techId: null,
@@ -2121,11 +2120,19 @@
 
             return staffList.map(tech => {
                 const techName = tech.name || tech.username;
+                const todayCount = sameDayAppts.filter(other => {
+                    if (!other.nailTech || other.nailTech.id !== tech.id) return false;
+                    const st = String(other.status || '').toUpperCase();
+                    return st !== 'CANCELLED' && st !== 'NO_SHOW';
+                }).length;
+                const todayCountLabel = `${todayCount} ${todayCount === 1 ? 'appt' : 'appts'} today`;
                 const offRec = offMap[tech.id];
                 if (offRec) {
                     return {
                         tech,
                         name: techName,
+                        todayCount,
+                        todayCountLabel,
                         isFree: false,
                         statusLabel: `💤 Off (${offRec.reason || 'Day Off'})`
                     };
@@ -2144,6 +2151,8 @@
                     return {
                         tech,
                         name: techName,
+                        todayCount,
+                        todayCountLabel,
                         isFree: false,
                         statusLabel: 'Busy at this time'
                     };
@@ -2152,10 +2161,16 @@
                 return {
                     tech,
                     name: techName,
+                    todayCount,
+                    todayCountLabel,
                     isFree: true,
                     statusLabel: '✓ Free'
                 };
-            }).sort((a, b) => (a.isFree === b.isFree ? a.name.localeCompare(b.name) : (a.isFree ? -1 : 1)));
+            }).sort((a, b) => {
+                if (a.isFree !== b.isFree) return a.isFree ? -1 : 1;
+                if (a.isFree && a.todayCount !== b.todayCount) return a.todayCount - b.todayCount;
+                return a.name.localeCompare(b.name);
+            });
         };
 
         const handleConfirmAnyoneAssignment = async (apt) => {
@@ -3839,7 +3854,8 @@
                                 const dur = Number((apt.service && apt.service.durationMinutes) || 45);
                                 const timeLabel = `${formatMinutesToTimeLabel(startMins)} – ${formatMinutesToTimeLabel(startMins + dur)}`;
                                 const srvName = (apt.service && apt.service.name) || 'Salon Service';
-                                const currentTechName = apt.nailTech ? (apt.nailTech.name || apt.nailTech.username) : null;
+                                const previousStaffId = apt.previousStaffId || null;
+                                const previousStaffName = apt.previousStaffName || null;
 
                                 const staffOptions = isPickingStaff ? getStaffAvailabilityForApt(apt) : [];
                                 const selectedTechObj = staffList.find(t => t.id === anyonePopup.selectedTechId);
@@ -3877,8 +3893,9 @@
                                                 h('span', { className: 'badge bg-light text-dark border extra-small' },
                                                     `${dateStr === selectedDateKey ? 'Selected Day' : dateStr} • ${timeLabel}`
                                                 ),
-                                                currentTechName && h('span', { className: 'badge bg-warning-subtle text-dark border border-warning-subtle extra-small' },
-                                                    `Tentative: ${currentTechName}`
+                                                previousStaffName && h('span', { className: 'badge bg-info-subtle text-primary-emphasis border border-info-subtle extra-small' },
+                                                    h('i', { className: 'bi bi-clock-history me-1' }),
+                                                    `Previous Staff: ${previousStaffName}`
                                                 )
                                             )
                                         ),
@@ -3920,11 +3937,12 @@
                                             : h('div', { style: { maxHeight: '200px', overflowY: 'auto' } },
                                                 staffOptions.map(opt => {
                                                     const isSelected = anyonePopup.selectedTechId === opt.tech.id;
+                                                    const isPreviousStaff = Boolean(previousStaffId && Number(opt.tech.id) === Number(previousStaffId));
                                                     return h('button', {
                                                         key: `opt-${apt.id}-${opt.tech.id}`,
                                                         type: 'button',
                                                         disabled: !opt.isFree || anyonePopup.saving,
-                                                        className: `anyone-staff-chip ${opt.isFree ? 'free' : 'unavailable'} ${isSelected ? 'selected' : ''}`,
+                                                        className: `anyone-staff-chip ${opt.isFree ? 'free' : 'unavailable'} ${isSelected ? 'selected' : ''} ${isPreviousStaff ? 'border-info' : ''}`,
                                                         onClick: () => {
                                                             if (!opt.isFree) return;
                                                             setAnyonePopup(prev => ({
@@ -3934,12 +3952,22 @@
                                                             }));
                                                         }
                                                     },
-                                                        h('span', { className: 'fw-semibold text-dark text-truncate' },
-                                                            isSelected ? `✔ ${opt.name}` : opt.name
+                                                        h('span', { className: 'fw-semibold text-dark text-truncate d-inline-flex align-items-center gap-1 flex-wrap' },
+                                                            h('span', null, isSelected ? `✔ ${opt.name}` : opt.name),
+                                                            isPreviousStaff && h('span', {
+                                                                className: 'badge bg-info-subtle text-primary-emphasis border border-info-subtle rounded-pill',
+                                                                style: { fontSize: '0.65rem' }
+                                                            }, 'Previous Staff')
                                                         ),
-                                                        h('span', {
-                                                            className: `badge rounded-pill extra-small ${opt.isFree ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}`
-                                                        }, opt.statusLabel)
+                                                        h('span', { className: 'd-inline-flex align-items-center gap-1 flex-shrink-0' },
+                                                            h('span', {
+                                                                className: 'badge rounded-pill extra-small bg-light text-secondary border',
+                                                                title: 'Total appointments assigned on this date'
+                                                            }, opt.todayCountLabel),
+                                                            h('span', {
+                                                                className: `badge rounded-pill extra-small ${opt.isFree ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'}`
+                                                            }, opt.statusLabel)
+                                                        )
                                                     );
                                                 })
                                             ),

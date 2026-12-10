@@ -10,6 +10,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.util.*;
 
 @RestController
@@ -25,6 +28,77 @@ public class TenantConfigController {
 
     public TenantConfigController(TenantConfigRepository tenantConfigRepository) {
         this.tenantConfigRepository = tenantConfigRepository;
+    }
+
+    @GetMapping("/api/public/server-info")
+    public ResponseEntity<Map<String, Object>> getPublicServerInfo(HttpServletRequest request) {
+        int port = request.getServerPort() > 0 ? request.getServerPort() : 8080;
+        String lanIp = null;
+        String fallbackLanIp = null;
+        String tailscaleIp = null;
+
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface ni = interfaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+
+                String ifName = ((ni.getName() != null ? ni.getName() : "") + " " +
+                        (ni.getDisplayName() != null ? ni.getDisplayName() : "")).toLowerCase(Locale.ROOT);
+                boolean isVirtualAdapter = ifName.contains("vethernet")
+                        || ifName.contains("hyper-v")
+                        || ifName.contains("vmware")
+                        || ifName.contains("virtualbox")
+                        || ifName.contains("docker")
+                        || ifName.contains("wsl");
+
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) continue;
+                    String ip = addr.getHostAddress();
+                    if (isTailscaleIpv4(ip)) {
+                        if (tailscaleIp == null) tailscaleIp = ip;
+                        continue;
+                    }
+                    if (!isVirtualAdapter && addr.isSiteLocalAddress()) {
+                        if (ip.startsWith("192.168.") && lanIp == null) {
+                            lanIp = ip;
+                        } else if (fallbackLanIp == null) {
+                            fallbackLanIp = ip;
+                        }
+                    } else if (fallbackLanIp == null && addr.isSiteLocalAddress()) {
+                        fallbackLanIp = ip;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        String resolvedLanIp = lanIp != null ? lanIp : fallbackLanIp;
+        String primaryIp = resolvedLanIp != null ? resolvedLanIp : tailscaleIp;
+        String localUrl = primaryIp != null ? ("http://" + primaryIp + ":" + port) : null;
+        String tailscaleUrl = tailscaleIp != null ? ("http://" + tailscaleIp + ":" + port) : null;
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("lanIp", resolvedLanIp);
+        body.put("tailscaleIp", tailscaleIp);
+        body.put("port", port);
+        body.put("localUrl", localUrl);
+        body.put("tailscaleUrl", tailscaleUrl);
+        return ResponseEntity.ok(body);
+    }
+
+    private boolean isTailscaleIpv4(String ip) {
+        if (ip == null || !ip.startsWith("100.")) return false;
+        String[] parts = ip.split("\\.");
+        if (parts.length != 4) return false;
+        try {
+            int secondOctet = Integer.parseInt(parts[1]);
+            return secondOctet >= 64 && secondOctet <= 127;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     @GetMapping({"/api/public/tenant-config", "/api/tenant/config"})

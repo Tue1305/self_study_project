@@ -307,6 +307,127 @@ const TenantTheme = (function() {
         });
     }
 
+    function isLocalOrPrivateHost(hostname) {
+        if (!hostname) return false;
+        const h = hostname.toLowerCase();
+        if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
+        if (/^192\.168\.\d+\.\d+$/.test(h) || /^10\.\d+\.\d+\.\d+$/.test(h)) return true;
+        const m172 = h.match(/^172\.(\d+)\.\d+\.\d+$/);
+        if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+        const m100 = h.match(/^100\.(\d+)\.\d+\.\d+$/);
+        if (m100 && Number(m100[1]) >= 64 && Number(m100[1]) <= 127) return true;
+        return false;
+    }
+
+    function loadQrLibrary() {
+        if (typeof window.qrcode === 'function') {
+            return Promise.resolve(window.qrcode);
+        }
+        if (window._tenantQrLibPromise) {
+            return window._tenantQrLibPromise;
+        }
+        window._tenantQrLibPromise = new Promise((resolve) => {
+            const script = document.createElement('script');
+            script.src = '/vendor/qrcode/qrcode.min.js';
+            script.async = true;
+            script.onload = () => resolve(typeof window.qrcode === 'function' ? window.qrcode : null);
+            script.onerror = () => resolve(null);
+            document.head.appendChild(script);
+        });
+        return window._tenantQrLibPromise;
+    }
+
+    function buildQrSvgHtml(urlText) {
+        if (typeof window.qrcode !== 'function' || !urlText) return '';
+        try {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(urlText);
+            qr.make();
+            return qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
+        } catch (e) {
+            return '';
+        }
+    }
+
+    async function renderFooterLocalQr() {
+        if (typeof document === 'undefined' || !isLocalOrPrivateHost(window.location.hostname)) return;
+        const footer = document.querySelector('footer');
+        if (!footer || document.getElementById('footerLocalPhoneQrWrap')) return;
+        const container = footer.querySelector('.container, .container-fluid') || footer;
+        // Skip minimal auth footers (login/signup/forgot-password)
+        if (footer.closest('.card, form') || footer.classList.contains('mt-4')) return;
+
+        try {
+            const res = await fetch('/api/public/server-info');
+            if (!res.ok) return;
+            const info = await res.json();
+            const lanUrl = info && info.localUrl ? info.localUrl : null;
+            const tsUrl = info && info.tailscaleUrl ? info.tailscaleUrl : null;
+            const initialUrl = lanUrl || tsUrl;
+            if (!initialUrl) return;
+
+            await loadQrLibrary();
+
+            const wrap = document.createElement('div');
+            wrap.id = 'footerLocalPhoneQrWrap';
+            wrap.className = 'mt-3 pt-3 border-top d-flex justify-content-center';
+            container.appendChild(wrap);
+
+            let activeUrl = initialUrl;
+            const renderCard = () => {
+                const svgHtml = buildQrSvgHtml(activeUrl);
+                const hasBoth = Boolean(lanUrl && tsUrl && lanUrl !== tsUrl);
+                wrap.innerHTML = `
+                    <div class="d-inline-flex flex-wrap align-items-center justify-content-center gap-3 px-3 py-2 bg-light border rounded-4 shadow-sm text-start" style="max-width: 100%;">
+                        ${svgHtml ? `<div id="footerQrSvgBox" class="bg-white p-1 rounded-3 border" style="width: 82px; height: 82px; flex-shrink: 0;">${svgHtml}</div>` : ''}
+                        <div style="min-width: 190px;">
+                            <div class="fw-bold text-dark small d-flex align-items-center gap-1">
+                                <i class="bi bi-qr-code-scan text-pink"></i>
+                                <span>Open Local Site on Phone</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 0.72rem;">Scan QR with phone camera or copy link:</div>
+                            <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+                                <code id="footerQrUrlText" class="px-2 py-1 bg-white border rounded small text-dark user-select-all">${activeUrl}</code>
+                                <button type="button" id="footerQrCopyBtn" class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" style="font-size: 0.74rem;">Copy</button>
+                            </div>
+                            ${hasBoth ? `
+                            <div class="d-flex align-items-center gap-1 mt-1">
+                                <button type="button" id="footerQrLanBtn" class="btn btn-sm py-0 px-2 rounded-pill ${activeUrl === lanUrl ? 'btn-dark' : 'btn-outline-secondary'}" style="font-size: 0.68rem;">Wi-Fi IP</button>
+                                <button type="button" id="footerQrTsBtn" class="btn btn-sm py-0 px-2 rounded-pill ${activeUrl === tsUrl ? 'btn-dark' : 'btn-outline-secondary'}" style="font-size: 0.68rem;">Tailscale IP</button>
+                            </div>` : ''}
+                        </div>
+                    </div>
+                `;
+                const svgEl = wrap.querySelector('#footerQrSvgBox svg');
+                if (svgEl) {
+                    svgEl.style.width = '100%';
+                    svgEl.style.height = '100%';
+                    svgEl.style.display = 'block';
+                }
+                const copyBtn = wrap.querySelector('#footerQrCopyBtn');
+                if (copyBtn) {
+                    copyBtn.addEventListener('click', async () => {
+                        try {
+                            await navigator.clipboard.writeText(activeUrl);
+                            copyBtn.textContent = 'Copied!';
+                            setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+                        } catch (_) {
+                            window.prompt('Copy this URL:', activeUrl);
+                        }
+                    });
+                }
+                const lanBtn = wrap.querySelector('#footerQrLanBtn');
+                if (lanBtn) lanBtn.addEventListener('click', () => { activeUrl = lanUrl; renderCard(); });
+                const tsBtn = wrap.querySelector('#footerQrTsBtn');
+                if (tsBtn) tsBtn.addEventListener('click', () => { activeUrl = tsUrl; renderCard(); });
+            };
+
+            renderCard();
+        } catch (err) {
+            console.warn('[TenantTheme] Local QR footer skipped:', err);
+        }
+    }
+
     return {
         resolveTenantId,
         darkenHex,
@@ -319,7 +440,8 @@ const TenantTheme = (function() {
         getTenantDisplayName,
         syncAdminElements,
         getTodayStoreHoursInfo,
-        syncDynamicStoreHours
+        syncDynamicStoreHours,
+        renderFooterLocalQr
     };
 })();
 
@@ -329,6 +451,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const initDomSync = () => {
         TenantTheme.syncAdminElements();
         TenantTheme.syncDynamicStoreHours();
+        TenantTheme.renderFooterLocalQr();
     };
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initDomSync);

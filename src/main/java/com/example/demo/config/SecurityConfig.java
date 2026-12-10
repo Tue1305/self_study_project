@@ -122,6 +122,7 @@ public class SecurityConfig {
                                 "/*.js",
                                 "/js/**",
                                 "/css/**",
+                                "/vendor/**",
                                 "/error",
                                 "/nail_collection/**",
                                 "/static/**",

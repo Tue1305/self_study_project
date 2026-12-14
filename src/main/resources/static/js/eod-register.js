@@ -356,9 +356,6 @@
                                             <h6 class="fw-bold mb-0 text-dark">Technician Commission & Gratuity Settlement</h6>
                                             <small class="text-muted">Automatic calculations based on individual staff commission rates & tips collected</small>
                                         </div>
-                                        <button class="btn btn-outline-success btn-sm fw-semibold" onclick="printEodUsbDirect('STAFF_SLIPS')">
-                                            <i class="bi bi-usb-symbol me-1"></i> USB Print Slips
-                                        </button>
                                     </div>
                                     <div class="card-body p-0">
                                         <div class="table-responsive">

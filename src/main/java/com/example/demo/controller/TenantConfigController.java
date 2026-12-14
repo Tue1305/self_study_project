@@ -4,6 +4,7 @@ import com.example.demo.dto.TenantConfigDto;
 import com.example.demo.entity.TenantConfig;
 import com.example.demo.repository.TenantConfigRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,6 +26,9 @@ public class TenantConfigController {
     private static final Set<String> ALLOWED_LAYOUTS = Set.of("classic", "compact", "split", "luxe", "blue-sky");
 
     private final TenantConfigRepository tenantConfigRepository;
+
+    @Value("${app.local-dashboard-only:false}")
+    private boolean localDashboardOnly = false;
 
     public TenantConfigController(TenantConfigRepository tenantConfigRepository) {
         this.tenantConfigRepository = tenantConfigRepository;
@@ -86,6 +90,7 @@ public class TenantConfigController {
         body.put("port", port);
         body.put("localUrl", localUrl);
         body.put("tailscaleUrl", tailscaleUrl);
+        body.put("localDashboardOnly", localDashboardOnly);
         return ResponseEntity.ok(body);
     }
 

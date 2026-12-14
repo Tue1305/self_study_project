@@ -101,4 +101,20 @@ class PageRouteControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(forwardedUrl("/login.html"));
     }
+
+    @Test
+    @DisplayName("GET / forwards to /index.html by default and redirects to /admin/calendar in local dashboard mode")
+    void testHomePageRoutingModes() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+
+        PageRouteController localOnlyController = new PageRouteController();
+        localOnlyController.setLocalDashboardOnly(true);
+        MockMvc localMvc = MockMvcBuilders.standaloneSetup(localOnlyController).build();
+
+        localMvc.perform(get("/"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/admin/calendar"));
+    }
 }

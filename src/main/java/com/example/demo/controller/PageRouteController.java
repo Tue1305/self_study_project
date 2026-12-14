@@ -2,6 +2,7 @@ package com.example.demo.controller;
 
 import com.example.demo.service.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +13,21 @@ import org.springframework.web.bind.annotation.PathVariable;
  */
 @Controller
 public class PageRouteController {
+
+    @Value("${app.local-dashboard-only:false}")
+    private boolean localDashboardOnly = false;
+
+    public void setLocalDashboardOnly(boolean localDashboardOnly) {
+        this.localDashboardOnly = localDashboardOnly;
+    }
+
+    @GetMapping("/")
+    public String homePage() {
+        if (localDashboardOnly) {
+            return "redirect:/admin/calendar";
+        }
+        return "forward:/index.html";
+    }
 
     // Clean Customer Booking Routes
     @GetMapping({"/book", "/booking"})

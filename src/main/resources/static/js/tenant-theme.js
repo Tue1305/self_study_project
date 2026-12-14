@@ -349,18 +349,33 @@ const TenantTheme = (function() {
         }
     }
 
+    function applyLocalDashboardMode(info) {
+        if (typeof document === 'undefined' || !info || info.localDashboardOnly !== true) return;
+        document.querySelectorAll('header a[href="/"], header a[href="/index.html"]').forEach(link => {
+            const text = (link.textContent || '').toLowerCase();
+            if (text.includes('main website') || text.includes('website')) {
+                const navItem = link.closest('.nav-item');
+                if (navItem) {
+                    navItem.style.display = 'none';
+                } else {
+                    link.style.display = 'none';
+                }
+            }
+        });
+    }
+
     async function renderFooterLocalQr() {
         if (typeof document === 'undefined' || !isLocalOrPrivateHost(window.location.hostname)) return;
         const footer = document.querySelector('footer');
-        if (!footer || document.getElementById('footerLocalPhoneQrWrap')) return;
-        const container = footer.querySelector('.container, .container-fluid') || footer;
-        // Skip minimal auth footers (login/signup/forgot-password)
-        if (footer.closest('.card, form') || footer.classList.contains('mt-4')) return;
+        const isMinimalAuthFooter = !footer || footer.closest('.card, form') || footer.classList.contains('mt-4');
 
         try {
             const res = await fetch('/api/public/server-info');
             if (!res.ok) return;
             const info = await res.json();
+            applyLocalDashboardMode(info);
+            if (isMinimalAuthFooter || document.getElementById('footerLocalPhoneQrWrap')) return;
+            const container = footer.querySelector('.container, .container-fluid') || footer;
             const lanUrl = info && info.localUrl ? info.localUrl : null;
             const tsUrl = info && info.tailscaleUrl ? info.tailscaleUrl : null;
             const initialUrl = lanUrl || tsUrl;

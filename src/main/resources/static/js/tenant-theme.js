@@ -362,6 +362,23 @@ const TenantTheme = (function() {
                 }
             }
         });
+
+        // Swap "Main Website" dashboard card to "Walk-In Check-In" in local dashboard mode
+        const cardBtn = document.getElementById('cardWebsiteBtn');
+        const cardTitle = document.getElementById('cardWebsiteTitle');
+        const cardDesc = document.getElementById('cardWebsiteDesc');
+        const cardIcon = document.getElementById('cardWebsiteIcon');
+        if (cardBtn && cardTitle) {
+            cardTitle.textContent = 'Walk-In Check-In';
+            if (cardDesc) {
+                cardDesc.textContent = 'Quickly check in walk-in guests, pick services, and assign a technician or Anyone Available.';
+            }
+            if (cardIcon) {
+                cardIcon.className = 'bi bi-person-plus-fill fs-1';
+            }
+            cardBtn.setAttribute('href', '/admin/walkin');
+            cardBtn.innerHTML = 'Open Walk-In <i class="bi bi-arrow-right ms-1"></i>';
+        }
     }
 
     async function renderFooterLocalQr() {

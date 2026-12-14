@@ -908,6 +908,42 @@
                 padding-right: 0.85rem !important;
             }
         }
+
+        @media print {
+            body:not(.eod-printing) header,
+            body:not(.eod-printing) footer,
+            body:not(.eod-printing) .admin-timeline-wrapper,
+            body:not(.eod-printing) .anyone-queue-popup,
+            body:not(.eod-printing) .anyone-queue-fab,
+            body:not(.eod-printing) .no-print {
+                display: none !important;
+            }
+            html, body {
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+            body:not(.eod-printing) main.container-fluid {
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            body:not(.eod-printing) .pos-printable-modal {
+                position: static !important;
+                background: transparent !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            body:not(.eod-printing) .pos-printable-modal .modal-dialog {
+                max-width: 100% !important;
+                margin: 0 !important;
+            }
+            body:not(.eod-printing) .pos-printable-modal .modal-content {
+                box-shadow: none !important;
+                border: none !important;
+            }
+        }
     </style>
 </head>
 <body class="bg-light d-flex flex-column min-vh-100">
@@ -5519,7 +5555,7 @@
 
             /* Daily POS Financials & Staff Payouts Modal */
             posSummaryModal.isOpen && h('div', {
-                className: 'modal show d-block',
+                className: 'modal show d-block pos-printable-modal',
                 style: { backgroundColor: 'rgba(15, 23, 42, 0.65)', zIndex: 1075 },
                 tabIndex: -1,
                 onClick: () => setPosSummaryModal(prev => ({ ...prev, isOpen: false }))
@@ -5697,7 +5733,7 @@
                         ),
 
                         /* Footer */
-                        h('div', { className: 'modal-footer bg-light border-top d-flex justify-content-end p-3' },
+                        h('div', { className: 'modal-footer bg-light border-top d-flex justify-content-end p-3 no-print' },
                             h('button', {
                                 type: 'button',
                                 className: 'btn btn-secondary btn-sm px-4 fw-semibold',

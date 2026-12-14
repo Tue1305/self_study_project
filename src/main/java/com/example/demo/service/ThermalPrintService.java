@@ -34,8 +34,6 @@ public class ThermalPrintService {
     private static final byte[] ESC_ALIGN_CENTER = {0x1B, 0x61, 0x01};
     private static final byte[] ESC_BOLD_ON = {0x1B, 0x45, 0x01};
     private static final byte[] ESC_BOLD_OFF = {0x1B, 0x45, 0x00};
-    private static final byte[] ESC_DOUBLE_ON = {0x1D, 0x21, 0x11};
-    private static final byte[] ESC_NORMAL_SIZE = {0x1D, 0x21, 0x00};
     // Feed 3 lines and perform partial cut (GS V 66 0)
     private static final byte[] GS_FEED_AND_CUT = {0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x42, 0x00};
 
@@ -120,7 +118,7 @@ public class ThermalPrintService {
         String date = strVal(data.get("date"), "");
         String time = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"));
         writeLine(out, "Date: " + date + "  Time: " + time);
-        writeLine(out, "Tenant: " + strVal(data.get("tenantId"), "default"));
+        writeLine(out, "Register ID: REG-01  Tenant: " + strVal(data.get("tenantId"), "default"));
 
         writeBytes(out, ESC_ALIGN_LEFT);
         writeDashedDivider(out);
@@ -169,13 +167,13 @@ public class ThermalPrintService {
         writeBytes(out, ESC_BOLD_ON);
         writeLine(out, "STAFF COMMISSION SUMMARY:");
         writeBytes(out, ESC_BOLD_OFF);
-        writePair(out, "Technician Earnings:", money(data.get("totalCommissionPaid")));
-        writePair(out, "Tips Distributed:", money(data.get("totalTipsCollected")));
-        writePair(out, "Salon House Retained:", money(data.get("totalSalonHouseShare")));
+        writePair(out, "Total Technician Earnings:", money(data.get("totalCommissionPaid")));
+        writePair(out, "Total Tips Distributed:", money(data.get("totalTipsCollected")));
+        writePair(out, "Salon House Retained Cut:", money(data.get("totalSalonHouseShare")));
         writeDoubleDivider(out);
         writeLine(out, "");
-        writeLine(out, "Manager Sig: _________________________");
-        writeLine(out, "Print Name:  _________________________");
+        writeLine(out, "Manager Signature: ___________________");
+        writeLine(out, "Print Name: __________________________");
 
         writeBytes(out, GS_FEED_AND_CUT);
     }
@@ -198,20 +196,24 @@ public class ThermalPrintService {
         writeDashedDivider(out);
         writePair(out, "Technician:", strVal(staff.get("nailTechName"), "Nail Tech"));
         writePair(out, "Commission Rate:", String.format(Locale.US, "%.0f%%", numVal(staff.get("commissionRate"), 60.0)));
-        writePair(out, "Completed Appts:", strVal(staff.get("appointmentsCount"), "0"));
+        writePair(out, "Completed Appointments:", strVal(staff.get("appointmentsCount"), "0"));
         writePair(out, "Total Service Sales:", money(staff.get("serviceSales")));
         writeDashedDivider(out);
         writePair(out, "Commission Earned:", money(staff.get("commissionEarned")));
-        writePair(out, "Card Tips (Salon):", money(staff.get("cardTips")));
+        writePair(out, "Card Tips (From Salon):", money(staff.get("cardTips")));
         writePair(out, "Cash Tips:", money(staff.get("cashTips")));
         writePair(out, "Total Tips:", money(staff.get("totalTips")));
         writeDoubleDivider(out);
 
         writeBytes(out, ESC_BOLD_ON);
-        writeBytes(out, ESC_DOUBLE_ON);
-        writePair(out, "TAKE-HOME:", money(staff.get("totalStaffPayout")));
-        writeBytes(out, ESC_NORMAL_SIZE);
+        writePair(out, "TOTAL PAYOUT TAKE-HOME:", money(staff.get("totalStaffPayout")));
         writeBytes(out, ESC_BOLD_OFF);
+        writeDashedDivider(out);
+        writeLine(out, "I confirm service & tip totals are");
+        writeLine(out, "correct:");
+        writeLine(out, "");
+        writeLine(out, "Technician Signature: ________________");
+        writeLine(out, "Manager Approval:     ________________");
 
         writeBytes(out, GS_FEED_AND_CUT);
     }

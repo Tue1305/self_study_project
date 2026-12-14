@@ -448,6 +448,46 @@
 
         <!-- Hidden Container for Print Execution -->
         <div id="eodPrintSection" style="display: none;"></div>
+
+        <!-- USB Print Review & Confirmation Modal -->
+        <div class="modal fade" id="eodUsbPrintReviewModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                    <div class="modal-header bg-dark text-white px-4 py-3 border-0">
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2">
+                                <i class="bi bi-eye-fill text-warning"></i>
+                                <span>Review Before USB Print</span>
+                            </h5>
+                            <small class="text-light opacity-75">Verify totals and printer before cutting thermal paper</small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body bg-light p-4">
+                        <div class="bg-white border rounded-3 p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="small text-muted fw-semibold">Document(s) to Print</div>
+                                <div id="eodReviewModeLabel" class="fw-bold text-dark">—</div>
+                            </div>
+                            <div>
+                                <div class="small text-muted fw-semibold">Target USB Printer</div>
+                                <div id="eodReviewPrinterLabel" class="fw-bold text-success">—</div>
+                            </div>
+                        </div>
+                        <div id="eodReviewPreviewBody" class="d-flex flex-column gap-3"></div>
+                    </div>
+                    <div class="modal-footer bg-white border-top px-4 py-3 d-flex justify-content-between">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">
+                            Cancel
+                        </button>
+                        <button type="button" id="btnConfirmUsbPrintNow" class="btn btn-success rounded-pill px-4 fw-bold d-flex align-items-center gap-2" onclick="confirmEodUsbPrint()">
+                            <i class="bi bi-usb-symbol"></i>
+                            <span>Confirm &amp; Print Now</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
         `;
 
         document.body.appendChild(container);
@@ -1136,12 +1176,61 @@
         }
     };
 
-    window.printEodUsbDirect = async function (mode) {
+    let pendingUsbPrintMode = 'Z_REPORT';
+
+    window.printEodUsbDirect = function (mode) {
+        if (!currentEodData) return;
+        pendingUsbPrintMode = mode || 'Z_REPORT';
+
+        const sel = document.getElementById('eodUsbPrinterSelect');
+        const printerName = sel ? sel.value : (localStorage.getItem('eod_usb_printer_name') || '');
+        const staffCount = Array.isArray(currentEodData.staffPayouts) ? currentEodData.staffPayouts.length : 0;
+
+        const modeLabels = {
+            Z_REPORT: 'Daily Z-Report (1 slip)',
+            STAFF_SLIPS: `Technician Payout Slips (${staffCount} slip${staffCount === 1 ? '' : 's'})`,
+            ALL: `Full Package (Z-Report + ${staffCount} Staff Slip${staffCount === 1 ? '' : 's'})`
+        };
+
+        const modeEl = document.getElementById('eodReviewModeLabel');
+        const printerEl = document.getElementById('eodReviewPrinterLabel');
+        const previewBody = document.getElementById('eodReviewPreviewBody');
+        if (modeEl) modeEl.textContent = modeLabels[pendingUsbPrintMode] || pendingUsbPrintMode;
+        if (printerEl) printerEl.textContent = printerName || 'Default OS Printer';
+
+        if (previewBody) {
+            previewBody.innerHTML = '';
+            if (pendingUsbPrintMode === 'Z_REPORT' || pendingUsbPrintMode === 'ALL') {
+                const zEl = document.getElementById('eodZReportPreviewContainer');
+                if (zEl) previewBody.insertAdjacentHTML('beforeend', zEl.outerHTML);
+            }
+            if (pendingUsbPrintMode === 'STAFF_SLIPS' || pendingUsbPrintMode === 'ALL') {
+                const slips = document.querySelectorAll('#eodStaffSlipsPreviewContainer .eod-receipt-slip');
+                slips.forEach(slip => previewBody.insertAdjacentHTML('beforeend', slip.outerHTML));
+                if (slips.length === 0) {
+                    previewBody.insertAdjacentHTML('beforeend', '<div class="text-center text-muted small py-3">No staff payout slips for this date.</div>');
+                }
+            }
+        }
+
+        const reviewModalEl = document.getElementById('eodUsbPrintReviewModal');
+        if (reviewModalEl) {
+            const modal = bootstrap.Modal.getOrCreateInstance(reviewModalEl);
+            modal.show();
+        }
+    };
+
+    window.confirmEodUsbPrint = async function () {
         if (!currentEodData) return;
         const sel = document.getElementById('eodUsbPrinterSelect');
         const statusEl = document.getElementById('eodUsbPrintStatus');
-        const printerName = sel ? sel.value : '';
+        const confirmBtn = document.getElementById('btnConfirmUsbPrintNow');
+        const printerName = sel ? sel.value : (localStorage.getItem('eod_usb_printer_name') || '');
 
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Printing...';
+        }
         if (statusEl) {
             statusEl.className = 'small fw-semibold mb-2 text-secondary';
             statusEl.textContent = 'Sending ESC/POS receipt directly to USB printer...';
@@ -1161,7 +1250,7 @@
                 headers,
                 body: JSON.stringify({
                     printerName: printerName,
-                    mode: mode || 'Z_REPORT',
+                    mode: pendingUsbPrintMode || 'Z_REPORT',
                     salonName: getSalonName(),
                     reportData: currentEodData
                 })
@@ -1174,10 +1263,20 @@
                 statusEl.className = 'small fw-semibold mb-2 text-success';
                 statusEl.textContent = '✓ ' + (data.message || 'Printed successfully!');
             }
+            const reviewModalEl = document.getElementById('eodUsbPrintReviewModal');
+            if (reviewModalEl) {
+                const modal = bootstrap.Modal.getInstance(reviewModalEl);
+                if (modal) modal.hide();
+            }
         } catch (err) {
             if (statusEl) {
                 statusEl.className = 'small fw-semibold mb-2 text-danger';
                 statusEl.textContent = '✗ ' + (err.message || 'Unable to print to USB printer.');
+            }
+        } finally {
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                confirmBtn.innerHTML = '<i class="bi bi-usb-symbol"></i><span>Confirm &amp; Print Now</span>';
             }
         }
     };

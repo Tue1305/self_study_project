@@ -1651,6 +1651,7 @@
             newlyIssuedCard: null
         });
 
+        const [posPrintReview, setPosPrintReview] = useState({ open: false, printing: false });
         const [posSummaryModal, setPosSummaryModal] = useState({
             isOpen: false,
             loading: false,
@@ -5607,8 +5608,36 @@
                                         type: 'button',
                                         className: 'btn btn-success btn-sm fw-semibold d-flex align-items-center gap-1',
                                         disabled: !posSummaryModal.data,
+                                        onClick: () => setPosPrintReview({ open: true, printing: false })
+                                    }, [h('i', { className: 'bi bi-usb-symbol' }), ' USB Print Settlement'])
+                                )
+                            ),
+
+                            posPrintReview.open && posSummaryModal.data && h('div', {
+                                className: 'alert alert-warning border border-warning rounded-3 p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3'
+                            },
+                                h('div', null,
+                                    h('div', { className: 'fw-bold text-dark small d-flex align-items-center gap-1' },
+                                        h('i', { className: 'bi bi-eye-fill text-warning' }),
+                                        'Review Before USB Print'
+                                    ),
+                                    h('div', { className: 'small text-secondary mt-1' },
+                                        `Date: ${posSummaryModal.date} • Gross Sales: $${Number(posSummaryModal.data.totalGrossRevenue || 0).toFixed(2)} • Printer: ${localStorage.getItem('eod_usb_printer_name') || 'Default OS Printer'}`
+                                    )
+                                ),
+                                h('div', { className: 'd-flex gap-2' },
+                                    h('button', {
+                                        type: 'button',
+                                        className: 'btn btn-outline-secondary btn-sm rounded-pill px-3',
+                                        disabled: posPrintReview.printing,
+                                        onClick: () => setPosPrintReview({ open: false, printing: false })
+                                    }, 'Cancel'),
+                                    h('button', {
+                                        type: 'button',
+                                        className: 'btn btn-success btn-sm fw-bold rounded-pill px-3 d-flex align-items-center gap-1',
+                                        disabled: posPrintReview.printing,
                                         onClick: async () => {
-                                            if (!posSummaryModal.data) return;
+                                            setPosPrintReview({ open: true, printing: true });
                                             try {
                                                 const printerName = localStorage.getItem('eod_usb_printer_name') || '';
                                                 const res = await fetch('/api/pos/print-eod', {
@@ -5628,11 +5657,13 @@
                                                 const d = await res.json().catch(() => ({}));
                                                 if (!res.ok) throw new Error(d.message || 'USB print failed');
                                                 setDragToast({ type: 'success', message: `🖨️ ${d.message || 'Sent to USB printer!'}` });
+                                                setPosPrintReview({ open: false, printing: false });
                                             } catch (err) {
                                                 setDragToast({ type: 'error', message: `⚠️ ${err.message || 'USB print failed'}` });
+                                                setPosPrintReview({ open: true, printing: false });
                                             }
                                         }
-                                    }, [h('i', { className: 'bi bi-usb-symbol' }), ' USB Print Settlement'])
+                                    }, posPrintReview.printing ? 'Printing...' : 'Confirm & Print Now')
                                 )
                             ),
 

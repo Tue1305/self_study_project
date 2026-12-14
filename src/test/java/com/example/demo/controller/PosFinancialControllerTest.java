@@ -647,4 +647,47 @@ class PosFinancialControllerTest {
                 .andExpect(jsonPath("$.topServices[0].serviceName").value("Gel Manicure"))
                 .andExpect(jsonPath("$.topServices[0].count").value(2));
     }
+
+    @Test
+    void testUsbPrinterListingAndEscPosPayload() throws Exception {
+        mockMvc.perform(get("/api/pos/printers").header("X-Tenant-ID", "default"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.printers").isArray());
+
+        com.example.demo.service.ThermalPrintService printSvc = new com.example.demo.service.ThermalPrintService();
+        java.util.Map<String, Object> staffRow = java.util.Map.of(
+                "nailTechName", "Tony Nguyen",
+                "commissionRate", 60,
+                "appointmentsCount", 4,
+                "serviceSales", 200.0,
+                "commissionEarned", 120.0,
+                "cardTips", 25.0,
+                "cashTips", 10.0,
+                "totalTips", 35.0,
+                "totalStaffPayout", 155.0
+        );
+        java.util.Map<String, Object> report = java.util.Map.of(
+                "date", "2026-12-14",
+                "tenantId", "default",
+                "transactionCount", 4,
+                "totalServiceSales", 200.0,
+                "totalTaxCollected", 0.0,
+                "totalTipsCollected", 35.0,
+                "totalDiscountsGiven", 0.0,
+                "totalGrossRevenue", 235.0,
+                "staffPayouts", java.util.List.of(staffRow)
+        );
+        byte[] bytes = printSvc.buildEodEscPosBytes("Jenny's Nail Studio", "ALL", report);
+        String text = new String(bytes, java.nio.charset.StandardCharsets.US_ASCII);
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("DAILY Z-REPORT"));
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("TECHNICIAN PAYOUT SLIP"));
+        org.junit.jupiter.api.Assertions.assertTrue(text.contains("Tony Nguyen"));
+        // Verify trailing ESC/POS partial cut (GS V 66 0 -> 0x1D, 0x56, 0x42, 0x00)
+        int len = bytes.length;
+        org.junit.jupiter.api.Assertions.assertTrue(len > 10);
+        org.junit.jupiter.api.Assertions.assertEquals((byte) 0x1D, bytes[len - 4]);
+        org.junit.jupiter.api.Assertions.assertEquals((byte) 0x56, bytes[len - 3]);
+        org.junit.jupiter.api.Assertions.assertEquals((byte) 0x42, bytes[len - 2]);
+        org.junit.jupiter.api.Assertions.assertEquals((byte) 0x00, bytes[len - 1]);
+    }
 }

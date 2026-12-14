@@ -17,6 +17,7 @@ import com.example.demo.security.JwtUtil;
 import com.example.demo.service.AppointmentAuditService;
 import com.example.demo.service.NotificationService;
 import com.example.demo.service.TenantContextResolver;
+import com.example.demo.service.ThermalPrintService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +57,14 @@ public class PosFinancialController {
     private final EodRegisterCloseRepository eodRegisterCloseRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private ThermalPrintService thermalPrintService = new ThermalPrintService();
+
+    @Autowired(required = false)
+    public void setThermalPrintService(ThermalPrintService thermalPrintService) {
+        if (thermalPrintService != null) {
+            this.thermalPrintService = thermalPrintService;
+        }
+    }
 
     @Autowired
     public PosFinancialController(
@@ -1421,5 +1430,48 @@ public class PosFinancialController {
         if (daysBetween < 0) return startDate.toString();
         long weekIdx = daysBetween / 7;
         return startDate.plusDays(weekIdx * 7).toString();
+    }
+
+    @GetMapping("/printers")
+    public ResponseEntity<Map<String, Object>> listOsPrinters() {
+        List<Map<String, Object>> printers = thermalPrintService.listPrinters();
+        String recommended = printers.stream()
+                .filter(p -> Boolean.TRUE.equals(p.get("isThermalHint")))
+                .map(p -> String.valueOf(p.get("name")))
+                .findFirst()
+                .orElseGet(() -> printers.stream()
+                        .filter(p -> Boolean.TRUE.equals(p.get("isDefault")))
+                        .map(p -> String.valueOf(p.get("name")))
+                        .findFirst()
+                        .orElse(""));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("printers", printers);
+        body.put("recommendedPrinter", recommended);
+        return ResponseEntity.ok(body);
+    }
+
+    @PostMapping("/print-eod")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<Map<String, Object>> printEodDirectToUsb(@RequestBody Map<String, Object> payload) {
+        String printerName = payload.get("printerName") != null ? String.valueOf(payload.get("printerName")).trim() : null;
+        String mode = payload.get("mode") != null ? String.valueOf(payload.get("mode")).trim() : "Z_REPORT";
+        String salonName = payload.get("salonName") != null ? String.valueOf(payload.get("salonName")).trim() : "Nail Studio";
+        Map<String, Object> reportData = payload.get("reportData") instanceof Map
+                ? (Map<String, Object>) payload.get("reportData")
+                : Collections.emptyMap();
+
+        try {
+            String usedPrinter = thermalPrintService.sendEodReportToPrinter(printerName, mode, salonName, reportData);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Sent directly to USB printer: " + usedPrinter,
+                    "printerName", usedPrinter,
+                    "mode", mode
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "USB print failed: " + e.getMessage()));
+        }
     }
 }

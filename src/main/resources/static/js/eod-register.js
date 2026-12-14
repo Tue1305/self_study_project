@@ -40,23 +40,40 @@
         }
 
         @media print {
-            body * {
-                visibility: hidden !important;
+            @page {
+                size: 80mm auto;
+                margin: 2mm;
             }
-            #eodPrintSection, #eodPrintSection * {
+            html, body.eod-printing {
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+            body.eod-printing > *:not(#eodPrintSection) {
+                display: none !important;
+            }
+            body.eod-printing #eodPrintSection,
+            body.eod-printing #eodPrintSection * {
                 visibility: visible !important;
             }
-            #eodPrintSection {
-                position: absolute !important;
-                left: 0 !important;
-                top: 0 !important;
+            body.eod-printing #eodPrintSection {
+                position: static !important;
                 width: 100% !important;
+                max-width: 76mm !important;
                 display: block !important;
-                margin: 0 !important;
-                padding: 10px !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
             }
-            .modal-backdrop, .modal {
-                display: none !important;
+            body.eod-printing .eod-receipt-slip {
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                max-width: 100% !important;
+                padding: 4px 2px !important;
+                margin: 0 !important;
+                font-size: 12px !important;
             }
             .no-print {
                 display: none !important;
@@ -376,19 +393,47 @@
 
                             <!-- Tab 3: Printable Thermal Slips Preview -->
                             <div class="tab-pane fade" id="printSlipsPane" role="tabpanel">
-                                <div class="d-flex justify-content-between align-items-center mb-4 bg-white p-3 rounded-4 shadow-sm">
-                                    <div class="d-flex gap-2">
-                                        <button class="btn btn-dark fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('Z_REPORT')">
-                                            <i class="bi bi-printer-fill"></i> Print Daily Z-Report
-                                        </button>
-                                        <button class="btn btn-primary fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('STAFF_SLIPS')">
-                                            <i class="bi bi-receipt"></i> Print Staff Payout Slips
-                                        </button>
-                                        <button class="btn btn-outline-secondary fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('ALL')">
-                                            <i class="bi bi-files"></i> Print Full Package
-                                        </button>
+                                <div class="bg-white p-3 rounded-4 shadow-sm mb-4">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <label for="eodUsbPrinterSelect" class="small fw-bold text-dark mb-0 d-flex align-items-center gap-1">
+                                                <i class="bi bi-usb-symbol text-success"></i>
+                                                <span>USB Direct Printer (ESC/POS):</span>
+                                            </label>
+                                            <select id="eodUsbPrinterSelect" class="form-select form-select-sm" style="width: auto; min-width: 220px;" onchange="localStorage.setItem('eod_usb_printer_name', this.value)">
+                                                <option value="">Loading printers...</option>
+                                            </select>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" onclick="loadUsbPrintersForEod()" title="Refresh Printers">
+                                                <i class="bi bi-arrow-clockwise"></i>
+                                            </button>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="button" class="btn btn-success fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodUsbDirect('Z_REPORT')">
+                                                <i class="bi bi-usb-drive-fill"></i> USB Print Z-Report
+                                            </button>
+                                            <button type="button" class="btn btn-outline-success fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodUsbDirect('STAFF_SLIPS')">
+                                                <i class="bi bi-receipt"></i> USB Print Staff Slips
+                                            </button>
+                                            <button type="button" class="btn btn-outline-dark fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodUsbDirect('ALL')">
+                                                <i class="bi bi-files"></i> USB Print All
+                                            </button>
+                                        </div>
                                     </div>
-                                    <small class="text-muted"><i class="bi bi-info-circle me-1"></i>Optimized for standard 80mm thermal receipt printers & letter sheets.</small>
+                                    <div id="eodUsbPrintStatus" class="small fw-semibold mb-2 d-none"></div>
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button class="btn btn-dark fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('Z_REPORT')">
+                                                <i class="bi bi-printer-fill"></i> Browser Print Z-Report
+                                            </button>
+                                            <button class="btn btn-primary fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('STAFF_SLIPS')">
+                                                <i class="bi bi-receipt"></i> Browser Print Staff Slips
+                                            </button>
+                                            <button class="btn btn-outline-secondary fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('ALL')">
+                                                <i class="bi bi-files"></i> Browser Print All
+                                            </button>
+                                        </div>
+                                        <small class="text-muted"><i class="bi bi-info-circle me-1"></i>USB Direct cuts immediately after each slip with zero blank feed.</small>
+                                    </div>
                                 </div>
 
                                 <div class="row g-4 justify-content-center">
@@ -541,6 +586,7 @@
 
     function showEodRegisterModal() {
         injectEodModals();
+        loadUsbPrintersForEod();
 
         const datePicker = document.getElementById('eodDatePicker');
         if (!datePicker.value) {
@@ -1026,31 +1072,125 @@
         if (!currentEodData) return;
 
         const printSection = document.getElementById('eodPrintSection');
+        if (!printSection) return;
+        if (printSection.parentElement !== document.body) {
+            document.body.appendChild(printSection);
+        }
         printSection.innerHTML = '';
 
+        const fragments = [];
         if (mode === 'Z_REPORT' || mode === 'ALL') {
-            const zReportHtml = document.getElementById('eodZReportPreviewContainer').outerHTML;
-            const wrap = document.createElement('div');
-            wrap.style.pageBreakAfter = 'always';
-            wrap.innerHTML = zReportHtml;
-            printSection.appendChild(wrap);
+            const zReportEl = document.getElementById('eodZReportPreviewContainer');
+            if (zReportEl) fragments.push(zReportEl.outerHTML);
         }
 
         if (mode === 'STAFF_SLIPS' || mode === 'ALL') {
             const slips = document.querySelectorAll('#eodStaffSlipsPreviewContainer .eod-receipt-slip');
-            slips.forEach(slip => {
-                const wrap = document.createElement('div');
-                wrap.style.pageBreakAfter = 'always';
-                wrap.innerHTML = slip.outerHTML;
-                printSection.appendChild(wrap);
-            });
+            slips.forEach(slip => fragments.push(slip.outerHTML));
         }
 
+        fragments.forEach((html, idx) => {
+            const wrap = document.createElement('div');
+            if (idx < fragments.length - 1) {
+                wrap.style.pageBreakAfter = 'always';
+                wrap.style.breakAfter = 'page';
+            }
+            wrap.innerHTML = html;
+            printSection.appendChild(wrap);
+        });
+
+        document.body.classList.add('eod-printing');
         printSection.style.display = 'block';
-        window.print();
-        setTimeout(() => {
+
+        const cleanup = () => {
+            document.body.classList.remove('eod-printing');
             printSection.style.display = 'none';
-        }, 1000);
+            window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+
+        window.print();
+        setTimeout(cleanup, 1500);
+    };
+
+    window.loadUsbPrintersForEod = async function () {
+        const sel = document.getElementById('eodUsbPrinterSelect');
+        if (!sel) return;
+        try {
+            const token = getAuthToken();
+            const headers = { 'X-Tenant-ID': getActiveTenant() };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+
+            const res = await fetch('/api/pos/printers', { headers });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const printers = Array.isArray(data.printers) ? data.printers : [];
+            if (printers.length === 0) {
+                sel.innerHTML = '<option value="">No OS printers detected</option>';
+                return;
+            }
+            const saved = localStorage.getItem('eod_usb_printer_name') || '';
+            const preferred = (saved && printers.some(p => p.name === saved))
+                ? saved
+                : (data.recommendedPrinter || printers[0].name);
+
+            sel.innerHTML = printers.map(p => {
+                const tag = p.isThermalHint ? ' [Thermal]' : (p.isDefault ? ' [Default]' : '');
+                const selected = p.name === preferred ? 'selected' : '';
+                return `<option value="${escapeHtml(p.name)}" ${selected}>${escapeHtml(p.name + tag)}</option>`;
+            }).join('');
+            if (preferred) {
+                localStorage.setItem('eod_usb_printer_name', preferred);
+            }
+        } catch (err) {
+            sel.innerHTML = '<option value="">Could not load printers</option>';
+        }
+    };
+
+    window.printEodUsbDirect = async function (mode) {
+        if (!currentEodData) return;
+        const sel = document.getElementById('eodUsbPrinterSelect');
+        const statusEl = document.getElementById('eodUsbPrintStatus');
+        const printerName = sel ? sel.value : '';
+
+        if (statusEl) {
+            statusEl.className = 'small fw-semibold mb-2 text-secondary';
+            statusEl.textContent = 'Sending ESC/POS receipt directly to USB printer...';
+            statusEl.classList.remove('d-none');
+        }
+
+        try {
+            const token = getAuthToken();
+            const headers = {
+                'Content-Type': 'application/json',
+                'X-Tenant-ID': getActiveTenant()
+            };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+
+            const res = await fetch('/api/pos/print-eod', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    printerName: printerName,
+                    mode: mode || 'Z_REPORT',
+                    salonName: getSalonName(),
+                    reportData: currentEodData
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.message || 'USB print failed.');
+            }
+            if (statusEl) {
+                statusEl.className = 'small fw-semibold mb-2 text-success';
+                statusEl.textContent = '✓ ' + (data.message || 'Printed successfully!');
+            }
+        } catch (err) {
+            if (statusEl) {
+                statusEl.className = 'small fw-semibold mb-2 text-danger';
+                statusEl.textContent = '✗ ' + (err.message || 'Unable to print to USB printer.');
+            }
+        }
     };
 
     // Helper functions

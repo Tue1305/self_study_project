@@ -26,7 +26,7 @@ import java.util.Map;
 @Service
 public class ThermalPrintService {
 
-    private static final int LINE_WIDTH = 42;
+    private static final int LINE_WIDTH = 48;
 
     // Standard ESC/POS command sequences
     private static final byte[] ESC_INIT = {0x1B, 0x40};
@@ -172,8 +172,8 @@ public class ThermalPrintService {
         writePair(out, "Salon House Retained Cut:", money(data.get("totalSalonHouseShare")));
         writeDoubleDivider(out);
         writeLine(out, "");
-        writeLine(out, "Manager Signature: ___________________");
-        writeLine(out, "Print Name: __________________________");
+        writeLine(out, "Manager Signature: _____________________________");
+        writeLine(out, "Print Name: ____________________________________");
 
         writeBytes(out, GS_FEED_AND_CUT);
     }
@@ -209,11 +209,10 @@ public class ThermalPrintService {
         writePair(out, "TOTAL PAYOUT TAKE-HOME:", money(staff.get("totalStaffPayout")));
         writeBytes(out, ESC_BOLD_OFF);
         writeDashedDivider(out);
-        writeLine(out, "I confirm service & tip totals are");
-        writeLine(out, "correct:");
+        writeLine(out, "I confirm service & tip totals are correct:");
         writeLine(out, "");
-        writeLine(out, "Technician Signature: ________________");
-        writeLine(out, "Manager Approval:     ________________");
+        writeLine(out, "Technician Signature: __________________________");
+        writeLine(out, "Manager Approval:     __________________________");
 
         writeBytes(out, GS_FEED_AND_CUT);
     }

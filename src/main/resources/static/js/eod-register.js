@@ -356,8 +356,8 @@
                                             <h6 class="fw-bold mb-0 text-dark">Technician Commission & Gratuity Settlement</h6>
                                             <small class="text-muted">Automatic calculations based on individual staff commission rates & tips collected</small>
                                         </div>
-                                        <button class="btn btn-outline-dark btn-sm fw-semibold" onclick="printEodReport('STAFF_SLIPS')">
-                                            <i class="bi bi-printer me-1"></i> Print Slips
+                                        <button class="btn btn-outline-success btn-sm fw-semibold" onclick="printEodUsbDirect('STAFF_SLIPS')">
+                                            <i class="bi bi-usb-symbol me-1"></i> USB Print Slips
                                         </button>
                                     </div>
                                     <div class="card-body p-0">
@@ -420,18 +420,7 @@
                                         </div>
                                     </div>
                                     <div id="eodUsbPrintStatus" class="small fw-semibold mb-2 d-none"></div>
-                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                        <div class="d-flex flex-wrap gap-2">
-                                            <button class="btn btn-dark fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('Z_REPORT')">
-                                                <i class="bi bi-printer-fill"></i> Browser Print Z-Report
-                                            </button>
-                                            <button class="btn btn-primary fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('STAFF_SLIPS')">
-                                                <i class="bi bi-receipt"></i> Browser Print Staff Slips
-                                            </button>
-                                            <button class="btn btn-outline-secondary fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodReport('ALL')">
-                                                <i class="bi bi-files"></i> Browser Print All
-                                            </button>
-                                        </div>
+                                    <div class="d-flex justify-content-end">
                                         <small class="text-muted"><i class="bi bi-info-circle me-1"></i>USB Direct cuts immediately after each slip with zero blank feed.</small>
                                     </div>
                                 </div>

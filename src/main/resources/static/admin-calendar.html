@@ -5605,9 +5605,34 @@
                                     }, 'Today'),
                                     h('button', {
                                         type: 'button',
-                                        className: 'btn btn-outline-primary btn-sm fw-semibold d-flex align-items-center gap-1',
-                                        onClick: () => window.print()
-                                    }, [h('i', { className: 'bi bi-printer' }), ' Print Settlement'])
+                                        className: 'btn btn-success btn-sm fw-semibold d-flex align-items-center gap-1',
+                                        disabled: !posSummaryModal.data,
+                                        onClick: async () => {
+                                            if (!posSummaryModal.data) return;
+                                            try {
+                                                const printerName = localStorage.getItem('eod_usb_printer_name') || '';
+                                                const res = await fetch('/api/pos/print-eod', {
+                                                    method: 'POST',
+                                                    headers: {
+                                                        'Content-Type': 'application/json',
+                                                        'X-Tenant-ID': activeTenant,
+                                                        ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+                                                    },
+                                                    body: JSON.stringify({
+                                                        printerName,
+                                                        mode: 'Z_REPORT',
+                                                        salonName: activeTenant === 'luxe' ? 'Luxe Nail & Spa Sanctuary' : "Jenny's Nail Studio",
+                                                        reportData: posSummaryModal.data
+                                                    })
+                                                });
+                                                const d = await res.json().catch(() => ({}));
+                                                if (!res.ok) throw new Error(d.message || 'USB print failed');
+                                                setDragToast({ type: 'success', message: `🖨️ ${d.message || 'Sent to USB printer!'}` });
+                                            } catch (err) {
+                                                setDragToast({ type: 'error', message: `⚠️ ${err.message || 'USB print failed'}` });
+                                            }
+                                        }
+                                    }, [h('i', { className: 'bi bi-usb-symbol' }), ' USB Print Settlement'])
                                 )
                             ),
 

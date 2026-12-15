@@ -72,7 +72,6 @@ const TenantTheme = (function() {
 
     function getTenantDisplayName(tenantKey, salonName) {
         const key = (tenantKey || '').trim().toLowerCase();
-        if (key === 'luxe') return 'Luxe';
         if (key === 'default' || !key) return 'Jenny';
         if (salonName && !salonName.toLowerCase().includes('nail')) {
             return salonName;
@@ -106,7 +105,7 @@ const TenantTheme = (function() {
                 } catch (e) {}
             }
             if (!primary) {
-                primary = (tenant === 'luxe') ? '#00b4d8' : '#e91e63';
+                primary = '#e91e63';
             }
             const displayName = getTenantDisplayName(tenant, salon);
             pill.textContent = displayName;
@@ -121,8 +120,8 @@ const TenantTheme = (function() {
     function applyThemeToDom(theme, tenantId) {
         if (!theme) return;
         const tenant = (tenantId || resolveTenantId()).trim().toLowerCase();
-        const primary = theme.primaryColor || (tenant === 'luxe' ? '#00b4d8' : '#e91e63');
-        const secondary = theme.secondaryColor || (tenant === 'luxe' ? '#03045e' : '#343a40');
+        const primary = theme.primaryColor || '#e91e63';
+        const secondary = theme.secondaryColor || '#343a40';
         const hover = theme.primaryPinkHover || darkenHex(primary, 12);
         const soft = theme.softPink || hexToRgba(primary, 0.1);
         const font = theme.fontFamily || 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -151,7 +150,7 @@ const TenantTheme = (function() {
                 primaryPinkHover: hover,
                 softPink: soft,
                 fontFamily: font,
-                salonName: theme.salonName || (tenant === 'luxe' ? 'Luxe Nail & Spa Sanctuary' : "Jenny's Nail Studio"),
+                salonName: theme.salonName || "Jenny's Nail Studio",
                 logoUrl: theme.logoUrl || null
             };
             localStorage.setItem('tenant_theme_' + tenant, JSON.stringify(cacheObj));
@@ -172,20 +171,12 @@ const TenantTheme = (function() {
             }
         } catch (e) {}
 
-        // Fast fallback for known tenants before API responds
-        if (tenant === 'luxe') {
-            applyThemeToDom({
-                primaryColor: '#00b4d8',
-                secondaryColor: '#03045e',
-                salonName: 'Luxe Nail & Spa Sanctuary'
-            }, tenant);
-        } else {
-            applyThemeToDom({
-                primaryColor: '#e91e63',
-                secondaryColor: '#343a40',
-                salonName: "Jenny's Nail Studio"
-            }, tenant);
-        }
+        // Fast fallback before API responds
+        applyThemeToDom({
+            primaryColor: '#e91e63',
+            secondaryColor: '#343a40',
+            salonName: "Jenny's Nail Studio"
+        }, tenant);
     }
 
     // Helper to generate auth headers including tenant
@@ -379,6 +370,20 @@ const TenantTheme = (function() {
             cardBtn.setAttribute('href', '/admin/walkin');
             cardBtn.innerHTML = 'Open Walk-In <i class="bi bi-arrow-right ms-1"></i>';
         }
+
+        // Hide Salon Hours & Booking Cutoff Rules card in local dashboard mode
+        const rulesCard = document.getElementById('salonBookingRulesCard');
+        if (rulesCard) {
+            rulesCard.style.display = 'none';
+        }
+    }
+
+    function applySqliteBackupCard(info) {
+        if (typeof document === 'undefined' || !info || info.isSqlite !== true) return;
+        const backupCard = document.getElementById('sqliteBackupCard');
+        if (backupCard) {
+            backupCard.classList.remove('d-none');
+        }
     }
 
     async function renderFooterLocalQr() {
@@ -391,6 +396,7 @@ const TenantTheme = (function() {
             if (!res.ok) return;
             const info = await res.json();
             applyLocalDashboardMode(info);
+            applySqliteBackupCard(info);
             if (isMinimalAuthFooter || document.getElementById('footerLocalPhoneQrWrap')) return;
             const container = footer.querySelector('.container, .container-fluid') || footer;
             const lanUrl = info && info.localUrl ? info.localUrl : null;

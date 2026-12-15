@@ -817,8 +817,6 @@
             if (cached) {
                 const parsed = JSON.parse(cached);
                 if (parsed.salonName) salonName = parsed.salonName;
-            } else if (tenantId === 'luxe') {
-                salonName = 'Luxe Nail & Spa Sanctuary';
             }
         } catch (e) {}
 

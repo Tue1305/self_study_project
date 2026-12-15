@@ -257,8 +257,27 @@
         </div>
     </div>
 
-    <!-- Salon Hours & Booking Cutoff Rules Card -->
-    <div class="card border-0 shadow-sm rounded-4 mt-4 bg-white">
+    <!-- SQLite Offline Backup Card (shown automatically in SQLite mode) -->
+    <div id="sqliteBackupCard" class="card border-0 shadow-sm rounded-4 mt-4 bg-white d-none">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-success-subtle text-success p-3">
+                    <i class="bi bi-database-down fs-4"></i>
+                </div>
+                <div>
+                    <h4 class="h5 fw-bold text-dark mb-1">Local SQLite Database Backup</h4>
+                    <div class="small text-muted">Download a single portable <code>.db</code> file containing all appointments, staff, services, and sales to save on USB or cloud drive.</div>
+                </div>
+            </div>
+            <button type="button" id="btnDownloadSqliteBackup" class="btn btn-success fw-bold px-4 py-2 rounded-3 d-inline-flex align-items-center gap-2" onclick="downloadSqliteBackupFile()">
+                <i class="bi bi-download"></i>
+                <span>Download Backup (.db)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Salon Hours & Booking Cutoff Rules Card (hidden in local dashboard mode) -->
+    <div id="salonBookingRulesCard" class="card border-0 shadow-sm rounded-4 mt-4 bg-white">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex align-items-center gap-2">
@@ -550,12 +569,12 @@
         document.getElementById('navCalendarLink').href = '/admin/calendar';
         document.getElementById('navTechsLink').href = '/admin/nail-techs';
         document.getElementById('navCustomersLink').href = '/admin/customers';
-        document.getElementById('navWebsiteLink').href = activeTenant === 'luxe' ? '/book/luxe' : '/';
+        document.getElementById('navWebsiteLink').href = '/';
 
         document.getElementById('cardCalendarBtn').href = '/admin/calendar';
         document.getElementById('cardTechsBtn').href = '/admin/nail-techs';
         document.getElementById('cardCustomersBtn').href = '/admin/customers';
-        document.getElementById('cardWebsiteBtn').href = activeTenant === 'luxe' ? '/book/luxe' : '/';
+        document.getElementById('cardWebsiteBtn').href = '/';
 
         // Fetch tenant configuration to apply dynamic theme and branding
         try {
@@ -573,9 +592,9 @@
     }
 
     function applyTenantBranding(config, tenantKey) {
-        const salonName = config.salonName || (tenantKey === 'luxe' ? 'Luxe Nail & Spa Sanctuary' : "Jenny's Nail Studio");
-        const primaryColor = config.primaryColor || (tenantKey === 'luxe' ? '#00b4d8' : '#e91e63');
-        const secondaryColor = config.secondaryColor || (tenantKey === 'luxe' ? '#03045e' : '#343a40');
+        const salonName = config.salonName || "Jenny's Nail Studio";
+        const primaryColor = config.primaryColor || '#e91e63';
+        const secondaryColor = config.secondaryColor || '#343a40';
 
         document.documentElement.style.setProperty('--bs-primary-pink', primaryColor);
         document.documentElement.style.setProperty('--bs-secondary-color', secondaryColor);
@@ -597,34 +616,54 @@
         if (tenantPill) {
             const displayName = (typeof TenantTheme !== 'undefined' && TenantTheme.getTenantDisplayName)
                 ? TenantTheme.getTenantDisplayName(tenantKey, salonName)
-                : (tenantKey === 'luxe' ? 'Luxe' : 'Jenny');
+                : 'Jenny';
             tenantPill.innerText = displayName;
             tenantPill.style.backgroundColor = primaryColor;
             tenantPill.classList.remove('bg-secondary');
         }
     }
 
-    function applyFallbackBranding(tenantKey) {
-        if (tenantKey === 'luxe') {
-            document.documentElement.style.setProperty('--bs-primary-pink', '#00b4d8');
-            document.documentElement.style.setProperty('--bs-secondary-color', '#03045e');
-            document.getElementById('pageTitle').innerText = "Admin Dashboard - Luxe Nail & Spa Sanctuary";
-            document.getElementById('portalBrandTitle').innerText = "Admin Portal";
-            document.getElementById('hubGreeting').innerText = "Welcome to Luxe Nail & Spa Admin Hub";
-            document.getElementById('footerCopyright').innerHTML = "&copy; Luxe Nail & Spa Sanctuary — Admin Management Panel";
-            const pill = document.getElementById('tenantPill');
-            if (pill) {
-                pill.innerText = "Luxe";
-                pill.style.backgroundColor = '#00b4d8';
-                pill.classList.remove('bg-secondary');
+    function applyFallbackBranding() {
+        document.getElementById('portalBrandTitle').innerText = "Admin Portal";
+        const pill = document.getElementById('tenantPill');
+        if (pill) {
+            pill.innerText = "Jenny";
+            pill.style.backgroundColor = '#e91e63';
+            pill.classList.remove('bg-secondary');
+        }
+    }
+
+    async function downloadSqliteBackupFile() {
+        const btn = document.getElementById('btnDownloadSqliteBackup');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Exporting...</span>';
+        }
+        try {
+            const headers = { 'X-Tenant-ID': activeTenant };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+            const res = await fetch('/api/admin/backup-sqlite', { headers });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || 'Backup export failed');
             }
-        } else {
-            document.getElementById('portalBrandTitle').innerText = "Admin Portal";
-            const pill = document.getElementById('tenantPill');
-            if (pill) {
-                pill.innerText = "Jenny";
-                pill.style.backgroundColor = '#e91e63';
-                pill.classList.remove('bg-secondary');
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const today = new Date().toISOString().split('T')[0];
+            a.href = url;
+            a.download = `salon-backup-${today}.db`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            alert(err.message || 'Failed to download SQLite backup.');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
             }
         }
     }

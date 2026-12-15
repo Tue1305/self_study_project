@@ -1068,9 +1068,6 @@
         const queryTenant = urlParams.get('tenant');
         if (queryTenant) return queryTenant.toLowerCase();
 
-        const host = window.location.hostname.toLowerCase();
-        if (host.startsWith('luxe.')) return 'luxe';
-
         const storedTenant = localStorage.getItem('tenant');
         if (storedTenant) return storedTenant.toLowerCase();
 
@@ -1088,15 +1085,15 @@
     }
     document.getElementById('navTechsLink').href = '/admin/nail-techs';
     document.getElementById('navCustomersLink').href = '/admin/customers';
-    document.getElementById('navWebsiteLink').href = activeTenant === 'luxe' ? '/book/luxe' : '/';
+    document.getElementById('navWebsiteLink').href = '/';
 
     async function loadBranding() {
         try {
             const resp = await fetch(`/api/public/tenant-config?tenant=${encodeURIComponent(activeTenant)}`);
             if (resp.ok) {
                 const cfg = await resp.json();
-                const name = cfg.salonName || (activeTenant === 'luxe' ? 'Luxe Nail & Spa Sanctuary' : "Jenny's Nail Studio");
-                const primaryColor = cfg.primaryColor || (activeTenant === 'luxe' ? '#00b4d8' : '#e91e63');
+                const name = cfg.salonName || "Jenny's Nail Studio";
+                const primaryColor = cfg.primaryColor || '#e91e63';
 
                 document.documentElement.style.setProperty('--bs-primary-pink', primaryColor);
                 if (typeof TenantTheme !== 'undefined' && TenantTheme.applyThemeToDom) {
@@ -1114,7 +1111,7 @@
                 if (pill) {
                     const displayName = (typeof TenantTheme !== 'undefined' && TenantTheme.getTenantDisplayName)
                         ? TenantTheme.getTenantDisplayName(activeTenant, name)
-                        : (activeTenant === 'luxe' ? 'Luxe' : 'Jenny');
+                        : 'Jenny';
                     pill.innerText = displayName;
                     pill.style.backgroundColor = primaryColor;
                     pill.classList.remove('bg-secondary');
@@ -5650,7 +5647,7 @@
                                                     body: JSON.stringify({
                                                         printerName,
                                                         mode: 'Z_REPORT',
-                                                        salonName: activeTenant === 'luxe' ? 'Luxe Nail & Spa Sanctuary' : "Jenny's Nail Studio",
+                                                        salonName: "Jenny's Nail Studio",
                                                         reportData: posSummaryModal.data
                                                     })
                                                 });

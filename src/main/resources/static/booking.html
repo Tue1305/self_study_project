@@ -5436,14 +5436,11 @@
         const timeRangeFormatted = bookingState.selectedTimeRangeLabel || formatTime24ToRangeLabel(rawTime24, totalDuration || 45);
 
         // Location & Tenant contact details
-        const tenantKey = (bookingState.tenantConfig && bookingState.tenantConfig.tenantKey) || 'default';
         const salonName = (bookingState.tenantConfig && bookingState.tenantConfig.salonName) || "Jenny's Nail Studio";
         const salonAddress = (bookingState.tenantConfig && bookingState.tenantConfig.address)
-            || (tenantKey.toLowerCase().includes('luxe')
-                ? '789 Ocean Blvd, Private Suite 400, Miami Beach, FL 33139'
-                : '123 Beauty Lane, Suite 100, New York, NY 10001');
+            || '123 Beauty Lane, Suite 100, New York, NY 10001';
         const supportPhone = (bookingState.tenantConfig && bookingState.tenantConfig.phone)
-            || (tenantKey.toLowerCase().includes('luxe') ? '(555) 987-6543' : '(555) 123-4567');
+            || '(555) 123-4567';
         const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(salonName + ', ' + salonAddress)}`;
 
         // Manage reservation link

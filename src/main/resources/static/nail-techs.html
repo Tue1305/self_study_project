@@ -448,7 +448,7 @@
     document.getElementById('navDashboardLink').href = '/admin/dashboard';
     document.getElementById('navCalendarLink').href = '/admin/calendar';
     document.getElementById('navCustomersLink').href = '/admin/customers';
-    document.getElementById('navWebsiteLink').href = activeTenant === 'luxe' ? '/book/luxe' : '/';
+    document.getElementById('navWebsiteLink').href = '/';
 
     // Apply dynamic branding
     async function loadBranding() {
@@ -456,8 +456,8 @@
             const resp = await fetch(`/api/public/tenant-config?tenant=${encodeURIComponent(activeTenant)}`);
             if (resp.ok) {
                 const cfg = await resp.json();
-                const name = cfg.salonName || (activeTenant === 'luxe' ? 'Luxe Nail & Spa Sanctuary' : "Jenny's Nail Studio");
-                const primaryColor = cfg.primaryColor || (activeTenant === 'luxe' ? '#00b4d8' : '#e91e63');
+                const name = cfg.salonName || "Jenny's Nail Studio";
+                const primaryColor = cfg.primaryColor || '#e91e63';
 
                 document.documentElement.style.setProperty('--bs-primary-pink', primaryColor);
                 if (typeof TenantTheme !== 'undefined' && TenantTheme.applyThemeToDom) {
@@ -475,29 +475,14 @@
                 if (pill) {
                     const displayName = (typeof TenantTheme !== 'undefined' && TenantTheme.getTenantDisplayName)
                         ? TenantTheme.getTenantDisplayName(activeTenant, name)
-                        : (activeTenant === 'luxe' ? 'Luxe' : 'Jenny');
+                        : 'Jenny';
                     pill.innerText = displayName;
                     pill.style.backgroundColor = primaryColor;
                     pill.classList.remove('bg-secondary');
                 }
-            } else if (activeTenant === 'luxe') {
-                applyLuxeBrandingFallback();
             }
         } catch (e) {
-            if (activeTenant === 'luxe') applyLuxeBrandingFallback();
-        }
-    }
-
-    function applyLuxeBrandingFallback() {
-        document.documentElement.style.setProperty('--bs-primary-pink', '#00b4d8');
-        document.getElementById('pageTitle').innerText = "Manage Nail Techs - Luxe Nail & Spa Sanctuary";
-        document.getElementById('portalBrandTitle').innerText = "Admin Portal";
-        document.getElementById('footerCopyright').innerHTML = "&copy; Luxe Nail & Spa Sanctuary — Nail Tech Management System";
-        const pill = document.getElementById('tenantPill');
-        if (pill) {
-            pill.innerText = "Luxe";
-            pill.style.backgroundColor = '#00b4d8';
-            pill.classList.remove('bg-secondary');
+            console.warn('Branding load fallback:', e);
         }
     }
 
@@ -681,7 +666,7 @@
             tbody.innerHTML = '';
 
             if (techs.length === 0) {
-                tbody.innerHTML = `<tr class="staff-empty-row"><td colspan="7" class="text-center text-muted py-4">No nail technicians found for ${activeTenant === 'luxe' ? 'Luxe' : "Jenny's"}. Click "Add Nail Tech" above to add staff.</td></tr>`;
+                tbody.innerHTML = `<tr class="staff-empty-row"><td colspan="7" class="text-center text-muted py-4">No nail technicians found for Jenny's. Click "Add Nail Tech" above to add staff.</td></tr>`;
                 return;
             }
 

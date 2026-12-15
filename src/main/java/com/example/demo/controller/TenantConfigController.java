@@ -4,16 +4,26 @@ import com.example.demo.dto.TenantConfigDto;
 import com.example.demo.entity.TenantConfig;
 import com.example.demo.repository.TenantConfigRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.sql.DataSource;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.LocalDate;
 import java.util.*;
 
 @RestController
@@ -29,6 +39,12 @@ public class TenantConfigController {
 
     @Value("${app.local-dashboard-only:false}")
     private boolean localDashboardOnly = false;
+
+    @Value("${spring.datasource.url:}")
+    private String datasourceUrl = "";
+
+    @Autowired(required = false)
+    private DataSource dataSource;
 
     public TenantConfigController(TenantConfigRepository tenantConfigRepository) {
         this.tenantConfigRepository = tenantConfigRepository;
@@ -91,7 +107,50 @@ public class TenantConfigController {
         body.put("localUrl", localUrl);
         body.put("tailscaleUrl", tailscaleUrl);
         body.put("localDashboardOnly", localDashboardOnly);
+        body.put("isSqlite", isSqliteDatasource());
         return ResponseEntity.ok(body);
+    }
+
+    private boolean isSqliteDatasource() {
+        return datasourceUrl != null && datasourceUrl.toLowerCase(Locale.ROOT).startsWith("jdbc:sqlite:");
+    }
+
+    @GetMapping("/api/admin/backup-sqlite")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    public ResponseEntity<?> downloadSqliteBackup() {
+        if (!isSqliteDatasource() || dataSource == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "SQLite backup export is only active when running with --spring.profiles.active=sqlite."
+            ));
+        }
+
+        Path tempBackup = null;
+        try {
+            tempBackup = Files.createTempFile("salon-backup-", ".db");
+            Files.deleteIfExists(tempBackup);
+            String escapedPath = tempBackup.toAbsolutePath().toString().replace("'", "''");
+            try (Connection conn = dataSource.getConnection();
+                 Statement stmt = conn.createStatement()) {
+                stmt.execute("VACUUM INTO '" + escapedPath + "'");
+            }
+            byte[] bytes = Files.readAllBytes(tempBackup);
+            String filename = "salon-backup-" + LocalDate.now() + ".db";
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .contentLength(bytes.length)
+                    .body(new ByteArrayResource(bytes));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Failed to export SQLite backup: " + e.getMessage()));
+        } finally {
+            if (tempBackup != null) {
+                try {
+                    Files.deleteIfExists(tempBackup);
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 
     private boolean isTailscaleIpv4(String ip) {

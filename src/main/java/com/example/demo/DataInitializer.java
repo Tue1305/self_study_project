@@ -183,19 +183,6 @@ public class DataInitializer implements CommandLineRunner {
             System.out.println("✅ Full salon services menu seeded for tenant 'default'!");
         }
 
-        // Seed distinct salon services menu for "luxe" tenant
-        if (serviceRepository.countByTenantId("luxe") == 0) {
-            List<ServiceEntity> luxeServices = List.of(
-                    new ServiceEntity("luxe", "Luxe Signature Gel Manicure", "Organic cuticle ritual, warm towel wrap, and high-gloss Luxe gel polish.", new BigDecimal("48.00"), 40),
-                    new ServiceEntity("luxe", "Royal Lavender Spa Pedicure", "Mineral bath soak, volcanic stone scrub, paraffin mask, and lavender foot massage.", new BigDecimal("72.00"), 55),
-                    new ServiceEntity("luxe", "Zen Custom Nail Art & Chrome", "Custom hand-painted nail artistry with pearl chrome and encapsulated foil accents.", new BigDecimal("95.00"), 75),
-                    new ServiceEntity("luxe", "24K Gold Collagen Facial", "Luxury rejuvenating facial infused with 24K gold peptides and deep hydration serum.", new BigDecimal("145.00"), 60),
-                    new ServiceEntity("luxe", "Hydro-Silk Body Massage", "Full-body 60-minute aromatherapy massage using warm botanical oils.", new BigDecimal("110.00"), 60)
-            );
-            serviceRepository.saveAll(luxeServices);
-            System.out.println("✅ Seeded custom service menu for tenant 'luxe'!");
-        }
-
         // Seed isolated sample appointments per tenant
         seedSampleTenantAppointments();
 
@@ -214,14 +201,7 @@ public class DataInitializer implements CommandLineRunner {
                     new ShowcaseItem("default", "Frosted Lilac Cat-Eye", "Lavender magnetic velvet shimmer with micro-crystal accents.", "gel", "Gel-X", "@NailArtistry", "1 hr 30 mins", "nail_collection/nail2.png"),
                     new ShowcaseItem("default", "Monochrome Line Art", "Minimalist abstract black-and-white fine line geometry.", "art", "Custom Art", "@NailArtistry", "1 hr 15 mins", "nail_collection/nail3.png")
             ));
-
-            // Seed distinct showcase items for Luxe salon tenant
-            showcaseRepository.saveAll(List.of(
-                    new ShowcaseItem("luxe", "Luxe Royal Gold Leaf Sculpt", "Opulent 24k gold leaf foil embedded over milky blush stiletto sculpt.", "acrylic", "Luxe Signature", "@LuxeArtisan", "2 hrs", "nail_collection/nail6.png"),
-                    new ShowcaseItem("luxe", "Platinum Mirror Chrome", "Flawless mirror-finish liquid platinum chrome with crystal cuticles.", "gel", "Luxe Gel-X", "@LuxeArtisan", "1 hr 30 mins", "nail_collection/nail4.png"),
-                    new ShowcaseItem("luxe", "Emerald Velvet Cat-Eye", "Deep royal emerald velvet cat-eye shimmer on tapered square overlay.", "art", "Custom Art", "@LuxeArtisan", "1 hr 45 mins", "nail_collection/nail7.png")
-            ));
-            System.out.println("✅ Default & Luxe showcase items seeded into the database!");
+            System.out.println("✅ Default showcase items seeded into the database!");
         }
     }
 
@@ -286,26 +266,6 @@ public class DataInitializer implements CommandLineRunner {
             userRepository.save(tech);
         }
 
-        // Clean up any extra Luxe accounts so only 1 admin account exists for Luxe
-        List<UserEntity> existingLuxeUsers = userRepository.findAllByTenantId("luxe");
-        for (UserEntity u : existingLuxeUsers) {
-            if (!"admin@luxenailspa.com".equalsIgnoreCase(u.getUsername())) {
-                userRepository.delete(u);
-            }
-        }
-
-        // Seed or update the sole Luxe Admin account: admin@luxenailspa.com
-        UserEntity luxeAdmin = userRepository.findByTenantIdAndUsername("luxe", "admin@luxenailspa.com")
-                .or(() -> userRepository.findFirstByUsername("admin@luxenailspa.com"))
-                .orElseGet(UserEntity::new);
-        luxeAdmin.setTenantId("luxe");
-        luxeAdmin.setUsername("admin@luxenailspa.com");
-        luxeAdmin.setName("Luxe Admin");
-        luxeAdmin.setEmail("admin@luxenailspa.com");
-        luxeAdmin.setRole("ROLE_ADMIN");
-        luxeAdmin.setPassword(passwordEncoder.encode("adminLuxePass123!"));
-        userRepository.save(luxeAdmin);
-        System.out.println("✅ Configured sole Luxe admin account: admin@luxenailspa.com / adminLuxePass123!");
         System.out.println("✅ Configured tenant-isolated salon technicians for 'default'!");
     }
 
@@ -325,22 +285,6 @@ public class DataInitializer implements CommandLineRunner {
                 appt.setService(defaultServices.get(0));
                 appt.setNailTech(defaultTechs.get(0));
                 appt.setNotes("Initial seeded booking for Jenny's Nail Studio");
-                appointmentRepository.save(appt);
-            }
-        }
-
-        if (appointmentRepository.findAllByTenantId("luxe").isEmpty()) {
-            List<ServiceEntity> luxeServices = serviceRepository.findAllByTenantId("luxe");
-            if (!luxeServices.isEmpty()) {
-                Appointment appt = new Appointment();
-                appt.setTenantId("luxe");
-                appt.setCustomerName("Victoria Sterling");
-                appt.setCustomerPhone("(555) 980-2002");
-                appt.setCustomerEmail("victoria@example.com");
-                appt.setAppointmentTime(tomorrowAtTwo);
-                appt.setStationPreference("Private Zen Suite A");
-                appt.setService(luxeServices.get(0));
-                appt.setNotes("Initial seeded booking for Luxe Nail & Spa");
                 appointmentRepository.save(appt);
             }
         }
@@ -366,23 +310,7 @@ public class DataInitializer implements CommandLineRunner {
         defaultConfig.setLayoutVariant("classic");
         defaultConfig.setDefaultTenant(true);
 
-        TenantConfig luxeConfig = new TenantConfig();
-        luxeConfig.setTenantKey("luxe");
-        luxeConfig.setCustomDomain("luxe.jennysnailstudio.com");
-        luxeConfig.setSalonName("Luxe Nail & Spa Sanctuary");
-        luxeConfig.setPrimaryColor("#00b4d8");
-        luxeConfig.setSecondaryColor("#03045e");
-        luxeConfig.setFontFamily("'Playfair Display', Georgia, serif");
-        luxeConfig.setStepOrder("SERVICE,STAFF,STATION,DETAILS");
-        luxeConfig.setEnableStationSelection(true);
-        luxeConfig.setAvailableStations("Private Zen Suite A,Private Zen Suite B,Window Lounge Station 1,Window Lounge Station 2");
-        luxeConfig.setEnabledCategories("Manicures,Pedicures,Mani / Pedi Combos,Nail Enhancement & Art,Facial Treatments");
-        luxeConfig.setShowAppointmentNotes(true);
-        luxeConfig.setShowStaffQualificationTags(false);
-        luxeConfig.setLayoutVariant("blue-sky");
-        luxeConfig.setDefaultTenant(false);
-
-        tenantConfigRepository.saveAll(List.of(defaultConfig, luxeConfig));
-        System.out.println("✅ Seeded default and sample Luxe multi-tenant configurations!");
+        tenantConfigRepository.save(defaultConfig);
+        System.out.println("✅ Seeded default salon tenant configuration!");
     }
 }

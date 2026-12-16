@@ -641,8 +641,9 @@
             btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Exporting...</span>';
         }
         try {
-            const headers = { 'X-Tenant-ID': activeTenant };
-            if (token) headers['Authorization'] = 'Bearer ' + token;
+            const authToken = localStorage.getItem('accessToken') || localStorage.getItem('token') || '';
+            const headers = { 'X-Tenant-ID': getActiveTenant() };
+            if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
             const res = await fetch('/api/admin/backup-sqlite', { headers });
             if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
@@ -1216,7 +1217,7 @@
     async function loadBookingCutoffRules() {
         try {
             const resp = await fetch('/api/tenant/config', {
-                headers: { 'X-Tenant-ID': activeTenant }
+                headers: { 'X-Tenant-ID': getActiveTenant() }
             });
             if (!resp.ok) return;
             const cfg = await resp.json();
@@ -1252,12 +1253,13 @@
 
         btn.disabled = true;
         try {
+            const authToken = localStorage.getItem('accessToken') || localStorage.getItem('token') || '';
             const resp = await fetch('/api/admin/tenant/config', {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': 'Bearer ' + token,
-                    'X-Tenant-ID': activeTenant
+                    ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {}),
+                    'X-Tenant-ID': getActiveTenant()
                 },
                 body: JSON.stringify({
                     lastIntakeBeforeCloseMinutes: intakeVal,

@@ -114,11 +114,12 @@ public class ThermalPrintService {
         writeBytes(out, ESC_BOLD_ON);
         writeLine(out, salon);
         writeBytes(out, ESC_BOLD_OFF);
-        writeLine(out, "*** DAILY Z-REPORT (CLOSE) ***");
         String date = strVal(data.get("date"), "");
+        boolean isMultiDay = Boolean.TRUE.equals(data.get("isMultiDay")) || date.contains(" to ");
+        writeLine(out, isMultiDay ? "*** PERIOD Z-REPORT ***" : "*** DAILY Z-REPORT (CLOSE) ***");
         String time = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"));
-        writeLine(out, "Date: " + date + "  Time: " + time);
-        writeLine(out, "Register ID: REG-01  Tenant: " + strVal(data.get("tenantId"), "default"));
+        writeLine(out, (isMultiDay ? "Period: " : "Date: ") + date);
+        writeLine(out, "Printed: " + time + "  Tenant: " + strVal(data.get("tenantId"), "default"));
 
         writeBytes(out, ESC_ALIGN_LEFT);
         writeDashedDivider(out);
@@ -189,8 +190,10 @@ public class ThermalPrintService {
         writeBytes(out, ESC_BOLD_ON);
         writeLine(out, salon);
         writeBytes(out, ESC_BOLD_OFF);
-        writeLine(out, "*** TECHNICIAN PAYOUT SLIP ***");
-        writeLine(out, "Date: " + strVal(data.get("date"), ""));
+        String date = strVal(data.get("date"), "");
+        boolean isMultiDay = Boolean.TRUE.equals(data.get("isMultiDay")) || date.contains(" to ");
+        writeLine(out, isMultiDay ? "*** PERIOD PAYOUT SLIP ***" : "*** TECHNICIAN PAYOUT SLIP ***");
+        writeLine(out, (isMultiDay ? "Period: " : "Date: ") + date);
 
         writeBytes(out, ESC_ALIGN_LEFT);
         writeDashedDivider(out);

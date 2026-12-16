@@ -574,16 +574,30 @@ public class PosFinancialController {
      * Computes daily gross sales, service revenue, tips breakdown (card vs cash),
      * and exact staff payouts for manager settlement.
      */
+    // Backward-compatible 2-arg overload for direct Java callers
+    public ResponseEntity<?> getDailySummary(LocalDate date, HttpServletRequest request) {
+        return getDailySummary(date, null, null, request);
+    }
+
     @GetMapping("/daily-summary")
     public ResponseEntity<?> getDailySummary(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             HttpServletRequest request
     ) {
         String tenantId = tenantContextResolver.resolveTenantId(request);
-        LocalDate targetDate = date != null ? date : LocalDate.now();
+        LocalDate rangeStart = startDate != null ? startDate : (date != null ? date : LocalDate.now());
+        LocalDate rangeEnd = endDate != null ? endDate : rangeStart;
+        if (rangeEnd.isBefore(rangeStart)) {
+            LocalDate tmp = rangeStart;
+            rangeStart = rangeEnd;
+            rangeEnd = tmp;
+        }
+        boolean isMultiDay = !rangeStart.equals(rangeEnd);
 
-        LocalDateTime dayStart = targetDate.atStartOfDay();
-        LocalDateTime dayEnd = targetDate.plusDays(1).atStartOfDay();
+        LocalDateTime dayStart = rangeStart.atStartOfDay();
+        LocalDateTime dayEnd = rangeEnd.plusDays(1).atStartOfDay();
 
         List<AppointmentTransaction> dailyTransactions = transactionRepository
                 .findAllByTenantIdAndCreatedAtBetweenOrderByCreatedAtDesc(tenantId, dayStart, dayEnd);
@@ -735,17 +749,23 @@ public class PosFinancialController {
             totalSalonHouseCut = totalSalonHouseCut.add(salonHouseShare);
         }
 
-        Optional<EodRegisterClose> closeOpt = (eodRegisterCloseRepository != null)
-                ? eodRegisterCloseRepository.findByTenantIdAndClosingDate(tenantId, targetDate)
+        Optional<EodRegisterClose> closeOpt = (!isMultiDay && eodRegisterCloseRepository != null)
+                ? eodRegisterCloseRepository.findByTenantIdAndClosingDate(tenantId, rangeStart)
                 : Optional.empty();
 
-        BigDecimal openingCashFloat = closeOpt.map(EodRegisterClose::getOpeningCashFloat).orElse(new BigDecimal("200.00"));
+        BigDecimal openingCashFloat = closeOpt.map(EodRegisterClose::getOpeningCashFloat)
+                .orElse(isMultiDay ? BigDecimal.ZERO : new BigDecimal("200.00"));
         BigDecimal expectedCash = openingCashFloat.add(cashCollected);
         BigDecimal actualCash = closeOpt.map(EodRegisterClose::getActualCashCounted).orElse(expectedCash);
         BigDecimal cashVariance = closeOpt.map(EodRegisterClose::getCashVariance).orElse(actualCash.subtract(expectedCash));
 
+        String periodLabel = isMultiDay ? (rangeStart + " to " + rangeEnd) : rangeStart.toString();
+
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("date", targetDate.toString());
+        response.put("date", periodLabel);
+        response.put("startDate", rangeStart.toString());
+        response.put("endDate", rangeEnd.toString());
+        response.put("isMultiDay", isMultiDay);
         response.put("tenantId", tenantId);
         response.put("totalGrossRevenue", totalGrossRevenue);
         response.put("totalServiceSales", totalServiceSales);

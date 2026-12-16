@@ -416,8 +416,29 @@
                                             </button>
                                         </div>
                                     </div>
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-2 border-bottom">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="small fw-bold text-dark d-flex align-items-center gap-1">
+                                                <i class="bi bi-calendar-range text-pink"></i>
+                                                <span>Print Range:</span>
+                                            </span>
+                                            <div class="btn-group btn-group-sm" role="group" aria-label="Print Period Presets">
+                                                <button type="button" id="btnSlipPresetToday" class="btn btn-dark fw-semibold" onclick="setEodSlipPreset('TODAY')">Today</button>
+                                                <button type="button" id="btnSlipPresetThisWeek" class="btn btn-outline-secondary fw-semibold" onclick="setEodSlipPreset('THIS_WEEK')">This Week</button>
+                                                <button type="button" id="btnSlipPresetLastWeek" class="btn btn-outline-secondary fw-semibold" onclick="setEodSlipPreset('LAST_WEEK')">Last Week</button>
+                                                <button type="button" id="btnSlipPresetCustom" class="btn btn-outline-secondary fw-semibold" onclick="setEodSlipPreset('CUSTOM')">Custom Range</button>
+                                            </div>
+                                        </div>
+                                        <div id="eodSlipCustomRangeControls" class="d-flex flex-wrap align-items-center gap-2">
+                                            <input type="date" id="eodSlipStartDate" class="form-control form-control-sm" style="width: auto;" onchange="onEodSlipCustomDateInput()" />
+                                            <span class="small text-muted fw-semibold">to</span>
+                                            <input type="date" id="eodSlipEndDate" class="form-control form-control-sm" style="width: auto;" onchange="onEodSlipCustomDateInput()" />
+                                            <button type="button" class="btn btn-sm btn-pink text-white fw-semibold px-3" onclick="applyEodSlipDateRange()">Apply</button>
+                                        </div>
+                                    </div>
                                     <div id="eodUsbPrintStatus" class="small fw-semibold mb-2 d-none"></div>
-                                    <div class="d-flex justify-content-end">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <span id="eodSlipRangeStatus" class="small fw-semibold text-secondary">Showing: Today</span>
                                         <small class="text-muted"><i class="bi bi-info-circle me-1"></i>USB Direct cuts immediately after each slip with zero blank feed.</small>
                                     </div>
                                 </div>
@@ -492,6 +513,8 @@
 
     // State Variables
     let currentEodData = null;
+    let slipPrintData = null;
+    let activeSlipPreset = 'TODAY';
     let selectedEodDate = new Date().toISOString().split('T')[0];
 
     function getAuthToken() {
@@ -755,7 +778,9 @@
         // 4. Staff Commission & Tip Payouts Table
         renderStaffPayouts(data);
 
-        // 5. Thermal Receipt Previews
+        // 5. Thermal Receipt Previews (sync slips period with active register date)
+        slipPrintData = data;
+        syncSlipRangeControls(data.date || selectedEodDate, data.date || selectedEodDate, 'SELECTED_DATE');
         renderZReportPreview(data);
         renderStaffSlipsPreview(data);
     }
@@ -920,8 +945,9 @@
 
         const salon = getSalonName();
         const date = data.date || selectedEodDate;
+        const isMultiDay = Boolean(data.isMultiDay) || String(date).includes(' to ');
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const openingFloat = Number(data.openingCashFloat || 200).toFixed(2);
+        const openingFloat = Number(data.openingCashFloat != null ? data.openingCashFloat : (isMultiDay ? 0 : 200)).toFixed(2);
         const cashCollected = Number(data.cashCollected || 0).toFixed(2);
         const expectedCash = Number(data.expectedCash || 0).toFixed(2);
         const actualCash = Number(data.actualCash || expectedCash).toFixed(2);
@@ -944,8 +970,8 @@
         container.innerHTML = `
             <div class="text-center">
                 <div class="fw-bold fs-5">${escapeHtml(salon)}</div>
-                <div>*** DAILY Z-REPORT (CLOSE) ***</div>
-                <div class="small">Date: ${date}  Time: ${time}</div>
+                <div>${isMultiDay ? '*** PERIOD Z-REPORT ***' : '*** DAILY Z-REPORT (CLOSE) ***'}</div>
+                <div class="small">${isMultiDay ? 'Period:' : 'Date:'} ${escapeHtml(date)} &bull; ${time}</div>
                 <div class="small">Register ID: REG-01  Tenant: ${data.tenantId || 'default'}</div>
             </div>
             <div class="eod-receipt-divider"></div>
@@ -1034,6 +1060,7 @@
 
         const salon = getSalonName();
         const date = data.date || selectedEodDate;
+        const isMultiDay = Boolean(data.isMultiDay) || String(date).includes(' to ');
 
         staffList.forEach(s => {
             const card = document.createElement('div');
@@ -1041,8 +1068,8 @@
             card.innerHTML = `
                 <div class="text-center">
                     <div class="fw-bold">${escapeHtml(salon)}</div>
-                    <div>*** TECHNICIAN PAYOUT SLIP ***</div>
-                    <div class="small">Date: ${date}</div>
+                    <div>${isMultiDay ? '*** PERIOD PAYOUT SLIP ***' : '*** TECHNICIAN PAYOUT SLIP ***'}</div>
+                    <div class="small">${isMultiDay ? 'Period:' : 'Date:'} ${escapeHtml(date)}</div>
                 </div>
                 <div class="eod-receipt-divider"></div>
                 <div class="d-flex justify-content-between">
@@ -1173,20 +1200,124 @@
         }
     };
 
+    function toLocalDateStr(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function syncSlipRangeControls(startStr, endStr, preset) {
+        activeSlipPreset = preset || activeSlipPreset;
+        const startEl = document.getElementById('eodSlipStartDate');
+        const endEl = document.getElementById('eodSlipEndDate');
+        const statusEl = document.getElementById('eodSlipRangeStatus');
+        if (startEl && startStr) startEl.value = startStr;
+        if (endEl && endStr) endEl.value = endStr;
+
+        const map = {
+            TODAY: 'btnSlipPresetToday',
+            THIS_WEEK: 'btnSlipPresetThisWeek',
+            LAST_WEEK: 'btnSlipPresetLastWeek',
+            CUSTOM: 'btnSlipPresetCustom'
+        };
+        const todayStr = toLocalDateStr(new Date());
+        const resolvedPreset = (preset === 'SELECTED_DATE' && startStr === todayStr && endStr === todayStr) ? 'TODAY' : preset;
+        Object.entries(map).forEach(([key, btnId]) => {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            btn.className = (key === resolvedPreset)
+                ? 'btn btn-dark fw-semibold'
+                : 'btn btn-outline-secondary fw-semibold';
+        });
+
+        if (statusEl && startStr && endStr) {
+            const presetNames = { TODAY: 'Today', THIS_WEEK: 'This Week', LAST_WEEK: 'Last Week', CUSTOM: 'Custom Range', SELECTED_DATE: 'Selected Date' };
+            const label = presetNames[resolvedPreset] || 'Selected Range';
+            statusEl.textContent = startStr === endStr
+                ? `Showing: ${startStr} (${label})`
+                : `Showing: ${startStr} to ${endStr} (${label})`;
+        }
+    }
+
+    window.onEodSlipCustomDateInput = function () {
+        syncSlipRangeControls(
+            document.getElementById('eodSlipStartDate')?.value,
+            document.getElementById('eodSlipEndDate')?.value,
+            'CUSTOM'
+        );
+    };
+
+    window.setEodSlipPreset = function (preset) {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const dayOfWeek = (today.getDay() + 6) % 7; // Monday = 0, Sunday = 6
+        let start = new Date(today);
+        let end = new Date(today);
+
+        if (preset === 'THIS_WEEK') {
+            start.setDate(today.getDate() - dayOfWeek);
+        } else if (preset === 'LAST_WEEK') {
+            start.setDate(today.getDate() - dayOfWeek - 7);
+            end.setDate(today.getDate() - dayOfWeek - 1);
+        } else if (preset === 'CUSTOM') {
+            const curStart = document.getElementById('eodSlipStartDate')?.value || toLocalDateStr(today);
+            const curEnd = document.getElementById('eodSlipEndDate')?.value || curStart;
+            syncSlipRangeControls(curStart, curEnd, 'CUSTOM');
+            document.getElementById('eodSlipStartDate')?.focus();
+            return;
+        }
+
+        const sStr = toLocalDateStr(start);
+        const eStr = toLocalDateStr(end);
+        syncSlipRangeControls(sStr, eStr, preset);
+        fetchAndRenderSlipRange(sStr, eStr, preset);
+    };
+
+    window.applyEodSlipDateRange = function () {
+        const sStr = document.getElementById('eodSlipStartDate')?.value;
+        const eStr = document.getElementById('eodSlipEndDate')?.value || sStr;
+        if (!sStr) return;
+        syncSlipRangeControls(sStr, eStr, activeSlipPreset === 'CUSTOM' ? 'CUSTOM' : activeSlipPreset);
+        fetchAndRenderSlipRange(sStr, eStr, 'CUSTOM');
+    };
+
+    async function fetchAndRenderSlipRange(startStr, endStr, preset) {
+        const statusEl = document.getElementById('eodSlipRangeStatus');
+        if (statusEl) statusEl.textContent = `Loading ${startStr}${startStr !== endStr ? ' to ' + endStr : ''}...`;
+        try {
+            const token = getAuthToken();
+            const headers = { 'X-Tenant-ID': getActiveTenant() };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+
+            const res = await fetch(`/api/pos/daily-summary?startDate=${encodeURIComponent(startStr)}&endDate=${encodeURIComponent(endStr)}`, { headers });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            slipPrintData = data;
+            syncSlipRangeControls(data.startDate || startStr, data.endDate || endStr, preset);
+            renderZReportPreview(data);
+            renderStaffSlipsPreview(data);
+        } catch (err) {
+            if (statusEl) statusEl.textContent = 'Failed to load range: ' + (err.message || 'Server error');
+        }
+    }
+
     let pendingUsbPrintMode = 'Z_REPORT';
 
     window.printEodUsbDirect = function (mode) {
-        if (!currentEodData) return;
+        const activeSlipData = slipPrintData || currentEodData;
+        if (!activeSlipData) return;
         pendingUsbPrintMode = mode || 'Z_REPORT';
 
         const sel = document.getElementById('eodUsbPrinterSelect');
         const printerName = sel ? sel.value : (localStorage.getItem('eod_usb_printer_name') || '');
-        const staffCount = Array.isArray(currentEodData.staffPayouts) ? currentEodData.staffPayouts.length : 0;
+        const staffCount = Array.isArray(activeSlipData.staffPayouts) ? activeSlipData.staffPayouts.length : 0;
+        const periodLbl = activeSlipData.date || selectedEodDate;
 
         const modeLabels = {
-            Z_REPORT: 'Daily Z-Report (1 slip)',
-            STAFF_SLIPS: `Technician Payout Slips (${staffCount} slip${staffCount === 1 ? '' : 's'})`,
-            ALL: `Full Package (Z-Report + ${staffCount} Staff Slip${staffCount === 1 ? '' : 's'})`
+            Z_REPORT: `Z-Report (${periodLbl})`,
+            STAFF_SLIPS: `Technician Payout Slips (${staffCount} slip${staffCount === 1 ? '' : 's'} • ${periodLbl})`,
+            ALL: `Full Package (Z-Report + ${staffCount} Staff Slip${staffCount === 1 ? '' : 's'} • ${periodLbl})`
         };
 
         const modeEl = document.getElementById('eodReviewModeLabel');
@@ -1218,7 +1349,8 @@
     };
 
     window.confirmEodUsbPrint = async function () {
-        if (!currentEodData) return;
+        const activeSlipData = slipPrintData || currentEodData;
+        if (!activeSlipData) return;
         const sel = document.getElementById('eodUsbPrinterSelect');
         const statusEl = document.getElementById('eodUsbPrintStatus');
         const confirmBtn = document.getElementById('btnConfirmUsbPrintNow');
@@ -1249,7 +1381,7 @@
                     printerName: printerName,
                     mode: pendingUsbPrintMode || 'Z_REPORT',
                     salonName: getSalonName(),
-                    reportData: currentEodData
+                    reportData: activeSlipData
                 })
             });
             const data = await res.json().catch(() => ({}));

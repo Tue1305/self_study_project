@@ -690,4 +690,49 @@ class PosFinancialControllerTest {
         org.junit.jupiter.api.Assertions.assertEquals((byte) 0x42, bytes[len - 2]);
         org.junit.jupiter.api.Assertions.assertEquals((byte) 0x00, bytes[len - 1]);
     }
+
+    @Test
+    void testDailySummarySupportsCustomDateRangeAndPeriodEscPosHeaders() throws Exception {
+        AppointmentTransaction tx = new AppointmentTransaction();
+        tx.setId(601L);
+        tx.setTenantId("default");
+        tx.setNailTechId(7L);
+        tx.setNailTechName("Tony");
+        tx.setSubtotal(new BigDecimal("100.00"));
+        tx.setTaxAmount(BigDecimal.ZERO);
+        tx.setTipAmount(new BigDecimal("20.00"));
+        tx.setDiscountAmount(BigDecimal.ZERO);
+        tx.setTotalAmount(new BigDecimal("120.00"));
+        tx.setPaymentMethod("CARD");
+        tx.setCreatedAt(LocalDate.of(2026, 12, 10).atTime(14, 0));
+
+        when(transactionRepository.findAllByTenantIdAndCreatedAtBetweenOrderByCreatedAtDesc(
+                eq("default"),
+                eq(LocalDate.of(2026, 12, 7).atStartOfDay()),
+                eq(LocalDate.of(2026, 12, 14).atStartOfDay())
+        )).thenReturn(List.of(tx));
+
+        mockMvc.perform(get("/api/pos/daily-summary")
+                        .header("X-Tenant-ID", "default")
+                        .param("startDate", "2026-12-07")
+                        .param("endDate", "2026-12-13"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isMultiDay").value(true))
+                .andExpect(jsonPath("$.date").value("2026-12-07 to 2026-12-13"))
+                .andExpect(jsonPath("$.startDate").value("2026-12-07"))
+                .andExpect(jsonPath("$.endDate").value("2026-12-13"))
+                .andExpect(jsonPath("$.totalGrossRevenue").value(120.00))
+                .andExpect(jsonPath("$.transactionCount").value(1));
+
+        com.example.demo.service.ThermalPrintService printSvc = new com.example.demo.service.ThermalPrintService();
+        byte[] periodBytes = printSvc.buildEodEscPosBytes("Jenny's Nail Studio", "Z_REPORT", java.util.Map.of(
+                "date", "2026-12-07 to 2026-12-13",
+                "isMultiDay", true,
+                "tenantId", "default",
+                "totalGrossRevenue", 120.0
+        ));
+        String periodText = new String(periodBytes, java.nio.charset.StandardCharsets.US_ASCII);
+        org.junit.jupiter.api.Assertions.assertTrue(periodText.contains("*** PERIOD Z-REPORT ***"));
+        org.junit.jupiter.api.Assertions.assertTrue(periodText.contains("Period: 2026-12-07 to 2026-12-13"));
+    }
 }

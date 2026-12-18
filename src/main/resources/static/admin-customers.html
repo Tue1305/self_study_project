@@ -395,7 +395,7 @@
                 </div>
                 <div class="mb-3">
                     <label for="customerPhone" class="form-label fw-semibold text-secondary small">Phone Number</label>
-                    <input type="tel" class="form-control rounded-3" id="customerPhone" placeholder="e.g. (555) 123-4567">
+                    <input type="tel" class="form-control rounded-3" id="customerPhone" maxlength="12" inputmode="numeric" placeholder="e.g. 555-123-4567" oninput="this.value = formatPhoneDisplay(this.value)">
                 </div>
                 <div class="mb-3">
                     <label for="customerLoyaltyPoints" class="form-label fw-semibold text-secondary small mb-1">
@@ -713,6 +713,16 @@
     let activeSuggestionIdx = -1;
     let currentSuggestionList = [];
 
+    function formatPhoneDisplay(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        const digits = s.replace(/\D/g, '').slice(0, 10);
+        if (digits.length === 0) return '';
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+        return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 10)}`;
+    }
+
     function escapeHtml(str) {
         return String(str || '')
             .replace(/&/g, '&amp;')
@@ -818,7 +828,7 @@
                                     <i class="bi bi-person-fill text-pink me-1"></i>${highlightSearchMatch(c.name || 'N/A', rawQuery)}
                                 </div>
                                 <div class="text-muted" style="font-size: 0.75rem;">
-                                    ${c.phone ? `<span class="me-2"><i class="bi bi-telephone me-1"></i>${highlightSearchMatch(c.phone, rawQuery)}</span>` : ''}
+                                    ${c.phone ? `<span class="me-2"><i class="bi bi-telephone me-1"></i>${highlightSearchMatch(formatPhoneDisplay(c.phone), rawQuery)}</span>` : ''}
                                     ${c.email ? `<span><i class="bi bi-envelope me-1"></i>${highlightSearchMatch(c.email, rawQuery)}</span>` : ''}
                                 </div>
                             </div>
@@ -895,7 +905,7 @@
                         </span>
                     </td>
                     <td data-label="Email"><a href="mailto:${customer.email || ''}" class="text-decoration-none">${customer.email || 'N/A'}</a></td>
-                    <td class="col-phone" data-label="Phone"><a href="tel:${customer.phone || ''}" class="text-decoration-none">${customer.phone || 'N/A'}</a></td>
+                    <td class="col-phone" data-label="Phone"><a href="tel:${customer.phone ? formatPhoneDisplay(customer.phone) : ''}" class="text-decoration-none">${customer.phone ? formatPhoneDisplay(customer.phone) : 'N/A'}</a></td>
                     <td data-label="Birthday">${birthdayBadge}</td>
                     <td data-label="Loyalty Points">
                         <span class="badge bg-warning-subtle text-dark border border-warning-subtle fw-bold">
@@ -952,7 +962,7 @@
         document.getElementById('customerId').value = c.id;
         document.getElementById('customerName').value = c.name || '';
         document.getElementById('customerEmail').value = c.email || '';
-        document.getElementById('customerPhone').value = c.phone || '';
+        document.getElementById('customerPhone').value = formatPhoneDisplay(c.phone || '');
         document.getElementById('customerFavoriteColors').value = c.favoriteColors || '';
         document.getElementById('customerCuticleCareNotes').value = c.cuticleCareNotes || '';
         document.getElementById('customerLoyaltyPoints').value = c.loyaltyPoints || 0;
@@ -967,7 +977,7 @@
         const id = document.getElementById('customerId').value;
         const name = document.getElementById('customerName').value.trim();
         const email = document.getElementById('customerEmail').value.trim();
-        const phone = document.getElementById('customerPhone').value.trim();
+        const phone = formatPhoneDisplay(document.getElementById('customerPhone').value.trim());
         const favoriteColors = document.getElementById('customerFavoriteColors').value.trim();
         const cuticleCareNotes = document.getElementById('customerCuticleCareNotes').value.trim();
         const loyaltyPoints = parseInt(document.getElementById('customerLoyaltyPoints').value) || 0;
@@ -1049,7 +1059,7 @@
             <i class="bi bi-person-badge-fill text-pink me-2"></i>${customerName || 'Customer History'}
         `;
         document.getElementById('drawerCustomerMeta').innerHTML = `
-            <span>${customerEmail || 'No Email'}</span> • <span>${customerPhone || 'No Phone'}</span>
+            <span>${customerEmail || 'No Email'}</span> • <span>${customerPhone ? formatPhoneDisplay(customerPhone) : 'No Phone'}</span>
             <span class="badge bg-secondary ms-2">${activeTenant.toUpperCase()}</span>
         `;
 

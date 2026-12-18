@@ -591,7 +591,7 @@
                                 </div>
                                 <div class="text-md-end">
                                     <div class="fw-bold text-pink fs-5" id="portalSalonName">Salon Sanctuary</div>
-                                    <small class="text-muted" id="portalSalonPhone">(555) 000-0000</small>
+                                    <small class="text-muted" id="portalSalonPhone">555-000-0000</small>
                                 </div>
                             </div>
 
@@ -902,9 +902,9 @@
                                 </div>
                                 <div class="col-md-6">
                                     <label for="customerPhone" class="form-label fw-semibold"><span id="guestPhoneLabel">Guest 1 Phone Number</span> <span class="text-danger">*</span></label>
-                                    <input type="tel" class="form-control" id="customerPhone" required maxlength="18" inputmode="numeric" placeholder="(000)-(000)-(0000)" oninput="handlePhoneInput(this)" onkeydown="handlePhoneKeydown(event, this)" onblur="validatePhoneField(this)">
+                                    <input type="tel" class="form-control" id="customerPhone" required maxlength="12" inputmode="numeric" placeholder="000-000-0000" oninput="handlePhoneInput(this)" onkeydown="handlePhoneKeydown(event, this)" onblur="validatePhoneField(this)">
                                     <div id="phoneValidationError" class="text-danger small mt-1 d-none">
-                                        <i class="bi bi-exclamation-circle me-1"></i>Please enter a valid 10-digit phone number: (000)-(000)-(0000).
+                                        <i class="bi bi-exclamation-circle me-1"></i>Please enter a valid 10-digit phone number: 000-000-0000.
                                     </div>
                                 </div>
                             </div>
@@ -5114,19 +5114,19 @@
 
     const STRICT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 
-    const STRICT_PHONE_REGEX = /^\(\d{3}\)-\(\d{3}\)-\(\d{4}\)$/;
+    const STRICT_PHONE_REGEX = /^\d{3}-\d{3}-\d{4}$/;
 
     function formatPhoneNumber(raw) {
         const digits = String(raw || '').replace(/\D/g, '').slice(0, 10);
         if (digits.length === 0) return '';
-        if (digits.length <= 3) return `(${digits}`;
-        if (digits.length <= 6) return `(${digits.slice(0, 3)})-(${digits.slice(3)}`;
-        if (digits.length < 10) return `(${digits.slice(0, 3)})-(${digits.slice(3, 6)})-(${digits.slice(6)}`;
-        return `(${digits.slice(0, 3)})-(${digits.slice(3, 6)})-(${digits.slice(6, 10)})`;
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+        if (digits.length < 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+        return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 10)}`;
     }
 
     function handlePhoneKeydown(e, input) {
-        if (e.key === 'Backspace' && input.selectionStart === input.selectionEnd && input.selectionStart === input.value.length && input.value.endsWith(')')) {
+        if (e.key === 'Backspace' && input.selectionStart === input.selectionEnd && input.selectionStart === input.value.length && input.value.endsWith('-')) {
             e.preventDefault();
             const digits = input.value.replace(/\D/g, '').slice(0, -1);
             input.value = formatPhoneNumber(digits);
@@ -5195,7 +5195,7 @@
         currentGuest.customerPhone = formatPhoneNumber(currentGuest.customerPhone);
         document.getElementById('customerPhone').value = currentGuest.customerPhone;
         if (!STRICT_PHONE_REGEX.test(currentGuest.customerPhone)) {
-            showAlert(`Please enter a valid 10-digit phone number for Guest ${activeIdx + 1} in the format (000)-(000)-(0000).`);
+            showAlert(`Please enter a valid 10-digit phone number for Guest ${activeIdx + 1} in the format 000-000-0000.`);
             validatePhoneField(document.getElementById('customerPhone'), false);
             document.getElementById('customerPhone').focus();
             return;
@@ -5440,7 +5440,7 @@
         const salonAddress = (bookingState.tenantConfig && bookingState.tenantConfig.address)
             || '123 Beauty Lane, Suite 100, New York, NY 10001';
         const supportPhone = (bookingState.tenantConfig && bookingState.tenantConfig.phone)
-            || '(555) 123-4567';
+            || '555-123-4567';
         const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(salonName + ', ' + salonAddress)}`;
 
         // Manage reservation link

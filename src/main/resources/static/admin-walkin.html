@@ -261,7 +261,7 @@
             <input type="tel"
                    id="walkInPhone"
                    class="form-control walkin-input"
-                   placeholder="(555)-(123)-(4567)"
+                   placeholder="555-123-4567"
                    inputmode="tel"
                    autocomplete="tel"
                    required>
@@ -440,9 +440,9 @@
     function formatPhoneLive(raw) {
         const digits = String(raw || '').replace(/\D/g, '').slice(0, 10);
         if (digits.length === 0) return '';
-        if (digits.length <= 3) return `(${digits}`;
-        if (digits.length <= 6) return `(${digits.slice(0, 3)})-(${digits.slice(3)}`;
-        return `(${digits.slice(0, 3)})-(${digits.slice(3, 6)})-(${digits.slice(6, 10)})`;
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+        return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6, 10)}`;
     }
 
     function populateStoreTimeDropdown() {

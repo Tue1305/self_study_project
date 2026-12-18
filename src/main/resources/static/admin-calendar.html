@@ -3046,7 +3046,7 @@
             setWalkInModal(prev => ({
                 ...prev,
                 customerName: 'Walk-In Guest',
-                customerPhone: '(555) 000-0000',
+                customerPhone: '555-000-0000',
                 customerEmail: 'walkin@salon.com',
                 notes: 'Walk-in guest (Front desk entry)'
             }));
@@ -3084,7 +3084,7 @@
             setWalkInModal(prev => ({ ...prev, saving: true, error: null }));
 
             const custName = walkInModal.customerName.trim() || 'Walk-In Guest';
-            const custPhone = walkInModal.customerPhone.trim() || '(555) 000-0000';
+            const custPhone = walkInModal.customerPhone.trim() || '555-000-0000';
             const custEmail = walkInModal.customerEmail.trim() || 'walkin@salon.com';
             const appointmentTimeStr = `${walkInModal.date}T${walkInModal.time}:00`;
 
@@ -4088,7 +4088,7 @@
                                     h('input', {
                                         type: 'tel',
                                         className: 'form-control form-control-sm',
-                                        placeholder: '(555) 000-0000',
+                                        placeholder: '555-000-0000',
                                         value: walkInModal.customerPhone,
                                         onChange: (e) => setWalkInModal(prev => ({ ...prev, customerPhone: e.target.value }))
                                     })

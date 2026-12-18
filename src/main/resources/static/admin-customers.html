@@ -89,35 +89,98 @@
             font-weight: 700;
         }
         @media (max-width: 767.98px) {
+            .customer-search-wrapper {
+                max-width: 100%;
+                width: 100%;
+                flex: 1 1 100%;
+            }
+            .customer-toolbar-controls {
+                width: 100%;
+            }
+            .customer-toolbar-controls #customerSortSelect {
+                flex: 1 1 auto;
+                min-width: 0 !important;
+            }
+            .customer-page-actions {
+                width: 100%;
+            }
+            .customer-page-actions .btn {
+                flex: 1 1 auto;
+                justify-content: center;
+                text-align: center;
+            }
             .customers-table thead { display: none; }
             .customers-table,
             .customers-table tbody,
             .customers-table tr,
-            .customers-table td {
+            .customers-table td,
+            .customers-table .col-idx,
+            .customers-table .col-phone,
+            .customers-table .col-actions {
                 display: block;
                 width: 100%;
+                max-width: 100%;
+                white-space: normal;
             }
             .customers-table tr {
                 border: 1px solid #e9ecef;
-                border-radius: 12px;
-                padding: 10px 12px;
+                border-radius: 14px;
+                padding: 12px 14px;
                 margin-bottom: 12px;
                 background: #fff;
+                box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
             }
             .customers-table td {
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                gap: 8px;
-                padding: 6px 0;
+                gap: 10px;
+                padding: 7px 0;
                 border: 0;
                 border-bottom: 1px dashed #f1f3f5;
                 text-align: right;
+                min-width: 0;
+            }
+            .customers-table td > * {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+            .customers-table td.col-idx {
+                display: none;
+            }
+            .customers-table td[colspan] {
+                display: block;
+                text-align: center;
+                border-bottom: 0;
+                padding: 16px 8px;
+            }
+            .customers-table td[colspan]::before {
+                display: none;
+            }
+            .customers-table td.customer-row-clickable {
+                padding-top: 2px;
+                padding-bottom: 10px;
+                text-align: left;
+                justify-content: flex-start;
+                font-size: 1rem;
+                border-bottom: 1px solid #e9ecef;
+            }
+            .customers-table td.customer-row-clickable::before {
+                display: none;
             }
             .customers-table td:last-child {
                 border-bottom: 0;
-                justify-content: flex-end;
                 padding-top: 10px;
+                padding-bottom: 2px;
+                justify-content: stretch;
+            }
+            .customers-table td.col-actions > div {
+                display: flex !important;
+                width: 100%;
+                gap: 6px !important;
+            }
+            .customers-table td.col-actions > div .btn:first-child {
+                flex: 1 1 auto;
             }
             .customers-table td::before {
                 content: attr(data-label);
@@ -129,6 +192,10 @@
             }
             .customers-table td:last-child::before {
                 display: none;
+            }
+            #marketingModal .nav-pills .nav-link {
+                font-size: 0.85rem;
+                padding: 8px 10px;
             }
         }
 
@@ -189,7 +256,7 @@
 <body class="bg-light d-flex flex-column min-vh-100">
 
 <!-- Unified Header Navigation -->
-<header class="navbar navbar-expand-lg bg-white shadow-sm px-4">
+<header class="navbar navbar-expand-lg bg-white shadow-sm px-3 px-md-4">
     <div class="container-fluid">
         <span class="navbar-brand fw-bold text-dark fs-5 d-flex align-items-center gap-2">
             <i class="bi bi-shield-lock-fill text-pink"></i>
@@ -246,7 +313,7 @@
         <h2 class="h3 fw-bold text-dark mb-0">
             <i class="bi bi-person-lines-fill text-pink me-2"></i><span id="customerHeading">Customer Database</span>
         </h2>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2 flex-wrap customer-page-actions">
             <button class="btn btn-outline-warning btn-sm fw-bold text-dark d-flex align-items-center gap-1 shadow-sm" onclick="openMarketingModal()">
                 <i class="bi bi-megaphone-fill text-warning"></i> Automated Marketing & Win-Back Hub
             </button>
@@ -277,7 +344,7 @@
                 </div>
                 <div id="customerSearchSuggestions" class="customer-search-suggestions d-none"></div>
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 flex-wrap customer-toolbar-controls">
                 <span id="customerCountBadge" class="badge bg-light text-secondary border px-2 py-2 fw-semibold">0 customers</span>
                 <select id="customerSortSelect" class="form-select form-select-sm" style="width: auto; min-width: 190px;" onchange="renderFilteredCustomers()">
                     <option value="name_asc" selected>Sort: Name (A → Z)</option>
@@ -657,12 +724,12 @@
                                     </h6>
                                     <div class="small text-muted">Auto-award VIP perk and dispatch personalized celebration SMS & Email receipt</div>
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <select class="form-select form-select-sm" id="birthdayPerkType" style="max-width: 220px;">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <select class="form-select form-select-sm flex-grow-1" id="birthdayPerkType" style="max-width: 220px;">
                                         <option value="POINTS">⭐ 100 VIP Points ($10 Value)</option>
                                         <option value="VOUCHER">🎁 $10 Salon Gift Voucher</option>
                                     </select>
-                                    <button class="btn btn-warning btn-sm fw-bold px-3 text-dark d-flex align-items-center gap-1 shadow-sm" id="btnAwardAllBirthdays" onclick="dispatchAllBirthdayPerks()">
+                                    <button class="btn btn-warning btn-sm fw-bold px-3 text-dark d-flex align-items-center justify-content-center gap-1 shadow-sm" id="btnAwardAllBirthdays" onclick="dispatchAllBirthdayPerks()">
                                         <i class="bi bi-send-fill"></i> Award Perks to All Eligible
                                     </button>
                                 </div>
@@ -700,8 +767,8 @@
                                     </h6>
                                     <div class="small text-muted">Re-engage clients who haven't visited in 4+ weeks and don't have an upcoming appointment</div>
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="d-flex align-items-center gap-1">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <div class="d-flex align-items-center gap-1 flex-grow-1">
                                         <label for="lapsedDaysSelect" class="extra-small fw-bold text-secondary mb-0 text-nowrap">Inactive For:</label>
                                         <select class="form-select form-select-sm" id="lapsedDaysSelect" onchange="loadLapsedCustomers(this.value)">
                                             <option value="21">3+ Weeks (21 Days)</option>
@@ -711,7 +778,7 @@
                                             <option value="60">2+ Months (60 Days)</option>
                                         </select>
                                     </div>
-                                    <button class="btn btn-danger btn-sm fw-bold px-3 d-flex align-items-center gap-1 shadow-sm" id="btnDispatchWinBackAll" onclick="dispatchAllWinBack()">
+                                    <button class="btn btn-danger btn-sm fw-bold px-3 d-flex align-items-center justify-content-center gap-1 shadow-sm" id="btnDispatchWinBackAll" onclick="dispatchAllWinBack()">
                                         <i class="bi bi-envelope-heart-fill"></i> Dispatch Win-Back Campaign
                                     </button>
                                 </div>

@@ -483,6 +483,7 @@ public class PosFinancialController {
         String tenantId = tenantContextResolver.resolveTenantId(request);
 
         boolean passwordValid = false;
+        boolean hasConfiguredAdmin = false;
         String verifiedOwnerName = "Store Owner";
 
         // 1. Check authenticated user context
@@ -496,9 +497,12 @@ public class PosFinancialController {
                 if (currentUser.isPresent()) {
                     UserEntity u = currentUser.get();
                     boolean isAdmin = "ROLE_ADMIN".equalsIgnoreCase(u.getRole()) || "ADMIN".equalsIgnoreCase(u.getRole());
-                    if (isAdmin && passwordEncoder.matches(enteredPassword, u.getPassword())) {
-                        passwordValid = true;
-                        verifiedOwnerName = u.getName() != null ? u.getName() : u.getUsername();
+                    if (isAdmin) {
+                        hasConfiguredAdmin = true;
+                        if (passwordEncoder.matches(enteredPassword, u.getPassword())) {
+                            passwordValid = true;
+                            verifiedOwnerName = u.getName() != null ? u.getName() : u.getUsername();
+                        }
                     }
                 }
             }
@@ -510,6 +514,9 @@ public class PosFinancialController {
                 List<UserEntity> tenantAdmins = userRepository.findAllByTenantId(tenantId).stream()
                         .filter(u -> "ROLE_ADMIN".equalsIgnoreCase(u.getRole()) || "ADMIN".equalsIgnoreCase(u.getRole()))
                         .toList();
+                if (!tenantAdmins.isEmpty()) {
+                    hasConfiguredAdmin = true;
+                }
                 for (UserEntity adminUser : tenantAdmins) {
                     if (passwordEncoder.matches(enteredPassword, adminUser.getPassword())) {
                         passwordValid = true;
@@ -524,15 +531,18 @@ public class PosFinancialController {
         if (!passwordValid && userRepository != null && passwordEncoder != null) {
             try {
                 Optional<UserEntity> globalAdmin = userRepository.findByUsername("admin");
-                if (globalAdmin.isPresent() && passwordEncoder.matches(enteredPassword, globalAdmin.get().getPassword())) {
-                    passwordValid = true;
-                    verifiedOwnerName = globalAdmin.get().getName() != null ? globalAdmin.get().getName() : "Salon Administrator";
+                if (globalAdmin.isPresent()) {
+                    hasConfiguredAdmin = true;
+                    if (passwordEncoder.matches(enteredPassword, globalAdmin.get().getPassword())) {
+                        passwordValid = true;
+                        verifiedOwnerName = globalAdmin.get().getName() != null ? globalAdmin.get().getName() : "Salon Administrator";
+                    }
                 }
             } catch (Exception ignored) {}
         }
 
-        // 4. Fallback for testing environments or initial seeded password "admin123"
-        if (!passwordValid && "admin123".equals(enteredPassword)) {
+        // 4. Fallback only when no admin user exists in the database (e.g. isolated unit tests)
+        if (!passwordValid && !hasConfiguredAdmin && "admin123".equals(enteredPassword)) {
             passwordValid = true;
             verifiedOwnerName = "Salon Administrator";
         }

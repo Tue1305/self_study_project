@@ -139,19 +139,28 @@ public class UserController {
     @PostMapping("/change-password")
     public ResponseEntity<?> changePassword(@AuthenticationPrincipal UserDetails userDetails, @RequestBody PasswordChangeDto dto) {
         if (userDetails == null) {
-            return ResponseEntity.status(401).body("Unauthorized");
+            return ResponseEntity.status(401).body(Map.of("message", "Unauthorized"));
+        }
+
+        String currentPassword = dto != null ? dto.getCurrentPassword() : null;
+        String newPassword = dto != null && dto.getNewPassword() != null ? dto.getNewPassword().trim() : "";
+        if (currentPassword == null || currentPassword.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Current password is required."));
+        }
+        if (newPassword.length() < 6) {
+            return ResponseEntity.badRequest().body(Map.of("message", "New password must be at least 6 characters."));
         }
 
         UserEntity user = resolveCurrentUser(userDetails);
 
-        if (!passwordEncoder.matches(dto.getCurrentPassword(), user.getPassword())) {
-            return ResponseEntity.badRequest().body("Current password is incorrect");
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Current password is incorrect."));
         }
 
-        user.setPassword(passwordEncoder.encode(dto.getNewPassword()));
+        user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
 
-        return ResponseEntity.ok().body("Password changed successfully");
+        return ResponseEntity.ok(Map.of("message", "Password changed successfully."));
     }
 
     // Get current client's nail style preferences & photo history

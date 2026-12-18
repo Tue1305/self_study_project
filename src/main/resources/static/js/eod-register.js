@@ -39,6 +39,145 @@
             margin: 12px 0;
         }
 
+        @media (max-width: 767.98px) {
+            #eodRegisterModal .modal-dialog {
+                margin: 0.5rem;
+            }
+            #eodRegisterModal .modal-header {
+                flex-wrap: wrap;
+                align-items: flex-start !important;
+                padding: 12px 14px !important;
+                gap: 10px;
+                position: relative;
+            }
+            #eodRegisterModal .modal-header > .d-flex:first-child {
+                padding-right: 34px;
+                min-width: 0;
+                width: 100%;
+                gap: 10px !important;
+            }
+            #eodRegisterModal .modal-title {
+                flex-wrap: wrap;
+                font-size: 1.05rem;
+                gap: 6px !important;
+            }
+            #eodStatusPill {
+                font-size: 0.72rem !important;
+            }
+            #eodRegisterModal .eod-header-controls {
+                width: 100%;
+                margin-left: 0 !important;
+                flex-wrap: wrap;
+                gap: 6px !important;
+            }
+            #eodRegisterModal .eod-header-controls #eodDatePicker {
+                flex: 1 1 130px;
+                width: auto !important;
+                min-width: 0;
+            }
+            #eodRegisterModal .eod-header-controls .btn-close {
+                position: absolute;
+                top: 14px;
+                right: 14px;
+                margin: 0 !important;
+            }
+            #eodRegisterModal .eod-tabs-bar {
+                padding: 8px 12px 0 !important;
+            }
+            #eodTabs {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                gap: 4px;
+                padding-bottom: 2px;
+            }
+            #eodTabs .nav-link {
+                white-space: nowrap;
+                font-size: 0.82rem;
+                padding: 8px 10px;
+            }
+            #eodRegisterModal .modal-body {
+                padding: 12px !important;
+            }
+            #eodRegisterModal .eod-kpi-card {
+                padding: 12px 8px;
+            }
+            #eodRegisterModal .eod-kpi-card .fs-4 {
+                font-size: 1.2rem !important;
+            }
+            #eodRegisterModal .card-header,
+            #eodRegisterModal .card-body {
+                padding: 12px 14px !important;
+            }
+            #staffPayrollPane table {
+                font-size: 0.8rem;
+            }
+            #staffPayrollPane th,
+            #staffPayrollPane td {
+                white-space: nowrap;
+                padding: 8px 10px !important;
+            }
+            #printSlipsPane .eod-slip-printer-row {
+                width: 100%;
+            }
+            #printSlipsPane #eodUsbPrinterSelect {
+                min-width: 0 !important;
+                flex: 1 1 180px;
+                width: 100% !important;
+            }
+            #printSlipsPane .eod-slip-print-actions {
+                width: 100%;
+            }
+            #printSlipsPane .eod-slip-print-actions .btn {
+                flex: 1 1 auto;
+                justify-content: center;
+                font-size: 0.78rem;
+                padding: 6px 8px;
+            }
+            #printSlipsPane .eod-slip-presets-group {
+                display: flex;
+                flex-wrap: wrap;
+                width: 100%;
+                gap: 4px;
+            }
+            #printSlipsPane .eod-slip-presets-group .btn {
+                flex: 1 1 calc(50% - 4px);
+                border-radius: 6px !important;
+                font-size: 0.78rem;
+            }
+            #printSlipsPane #eodSlipCustomRangeControls {
+                width: 100%;
+            }
+            #printSlipsPane #eodSlipCustomRangeControls input[type="date"] {
+                flex: 1 1 120px;
+                min-width: 0;
+            }
+            #printSlipsPane #eodSlipCustomRangeControls .btn {
+                flex: 1 1 100%;
+            }
+            .eod-receipt-slip {
+                padding: 14px 12px;
+                font-size: 0.82rem;
+                max-width: 100%;
+            }
+            #eodUsbPrintReviewModal .modal-dialog {
+                margin: 0.5rem;
+            }
+            #eodUsbPrintReviewModal .modal-header,
+            #eodUsbPrintReviewModal .modal-body,
+            #eodUsbPrintReviewModal .modal-footer {
+                padding: 12px 14px !important;
+            }
+            #eodUsbPrintReviewModal .modal-footer {
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            #eodUsbPrintReviewModal .modal-footer .btn {
+                flex: 1 1 auto;
+                justify-content: center;
+            }
+        }
+
         @media print {
             @page {
                 size: 80mm auto;
@@ -113,7 +252,7 @@
                                 <label class="form-label small fw-semibold text-dark">Owner / Admin Password</label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-white"><i class="bi bi-key text-muted"></i></span>
-                                    <input type="password" id="eodOwnerPasswordInput" class="form-control text-center fw-bold" placeholder="Enter owner password (e.g. admin123)" required autocomplete="current-password">
+                                    <input type="password" id="eodOwnerPasswordInput" class="form-control text-center fw-bold" placeholder="Enter owner / admin password" required autocomplete="current-password">
                                     <button class="btn btn-outline-secondary" type="button" onclick="toggleEodPasswordVisibility()">
                                         <i id="eodPwToggleIcon" class="bi bi-eye"></i>
                                     </button>
@@ -158,7 +297,7 @@
                         </div>
 
                         <!-- Date Navigation Controls & Lock Button -->
-                        <div class="d-flex align-items-center gap-2 ms-auto">
+                        <div class="d-flex align-items-center gap-2 ms-auto eod-header-controls">
                             <div class="btn-group btn-group-sm">
                                 <button class="btn btn-outline-secondary" onclick="changeEodDate(-1)" title="Previous Day">
                                     <i class="bi bi-chevron-left"></i>
@@ -177,7 +316,7 @@
                     </div>
 
                     <!-- Nav Tabs -->
-                    <div class="px-4 pt-3 bg-light border-bottom">
+                    <div class="px-4 pt-3 bg-light border-bottom eod-tabs-bar">
                         <ul class="nav nav-tabs border-0" id="eodTabs" role="tablist">
                             <li class="nav-item">
                                 <button class="nav-link active fw-bold text-dark d-flex align-items-center gap-2" id="zreport-tab" data-bs-toggle="tab" data-bs-target="#zreportPane" type="button">
@@ -392,7 +531,7 @@
                             <div class="tab-pane fade" id="printSlipsPane" role="tabpanel">
                                 <div class="bg-white p-3 rounded-4 shadow-sm mb-4">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom">
-                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <div class="d-flex flex-wrap align-items-center gap-2 eod-slip-printer-row">
                                             <label for="eodUsbPrinterSelect" class="small fw-bold text-dark mb-0 d-flex align-items-center gap-1">
                                                 <i class="bi bi-usb-symbol text-success"></i>
                                                 <span>USB Direct Printer (ESC/POS):</span>
@@ -404,7 +543,7 @@
                                                 <i class="bi bi-arrow-clockwise"></i>
                                             </button>
                                         </div>
-                                        <div class="d-flex flex-wrap gap-2">
+                                        <div class="d-flex flex-wrap gap-2 eod-slip-print-actions">
                                             <button type="button" class="btn btn-success fw-bold btn-sm d-flex align-items-center gap-1" onclick="printEodUsbDirect('Z_REPORT')">
                                                 <i class="bi bi-usb-drive-fill"></i> USB Print Z-Report
                                             </button>
@@ -422,7 +561,7 @@
                                                 <i class="bi bi-calendar-range text-pink"></i>
                                                 <span>Print Range:</span>
                                             </span>
-                                            <div class="btn-group btn-group-sm" role="group" aria-label="Print Period Presets">
+                                            <div class="btn-group btn-group-sm eod-slip-presets-group" role="group" aria-label="Print Period Presets">
                                                 <button type="button" id="btnSlipPresetToday" class="btn btn-dark fw-semibold" onclick="setEodSlipPreset('TODAY')">Today</button>
                                                 <button type="button" id="btnSlipPresetThisWeek" class="btn btn-outline-secondary fw-semibold" onclick="setEodSlipPreset('THIS_WEEK')">This Week</button>
                                                 <button type="button" id="btnSlipPresetLastWeek" class="btn btn-outline-secondary fw-semibold" onclick="setEodSlipPreset('LAST_WEEK')">Last Week</button>
@@ -515,7 +654,7 @@
     let currentEodData = null;
     let slipPrintData = null;
     let activeSlipPreset = 'TODAY';
-    let selectedEodDate = new Date().toISOString().split('T')[0];
+    let selectedEodDate = toLocalDateStr(new Date());
 
     function getAuthToken() {
         return localStorage.getItem('accessToken') || localStorage.getItem('token') || localStorage.getItem('jwt_token') || sessionStorage.getItem('accessToken') || '';
@@ -660,17 +799,21 @@
     }
 
     window.setEodDateToday = function () {
-        const today = new Date().toISOString().split('T')[0];
+        const today = toLocalDateStr(new Date());
         document.getElementById('eodDatePicker').value = today;
         loadEodSummary(today);
     };
 
     window.changeEodDate = function (deltaDays) {
         const datePicker = document.getElementById('eodDatePicker');
-        const current = new Date(datePicker.value || new Date());
+        const baseStr = (datePicker && datePicker.value) ? datePicker.value : selectedEodDate;
+        const parts = String(baseStr).split('-').map(Number);
+        const current = (parts.length === 3 && parts[0] && parts[1] && parts[2])
+            ? new Date(parts[0], parts[1] - 1, parts[2])
+            : new Date();
         current.setDate(current.getDate() + deltaDays);
-        const nextDateStr = current.toISOString().split('T')[0];
-        datePicker.value = nextDateStr;
+        const nextDateStr = toLocalDateStr(current);
+        if (datePicker) datePicker.value = nextDateStr;
         loadEodSummary(nextDateStr);
     };
 

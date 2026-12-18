@@ -397,65 +397,11 @@
                     <input type="number" min="0" class="form-control rounded-3" id="customerLoyaltyPoints" placeholder="0">
                     <div class="form-text extra-small">Clients earn 1 pt / $1 spent. 100 pts = $10 discount ($0.10 / pt).</div>
                 </div>
-                <div class="row g-2 mb-3">
-                    <div class="col-md-7">
-                        <label for="customerBirthDate" class="form-label fw-semibold text-secondary small mb-1">
-                            <i class="bi bi-cake2-fill text-pink me-1"></i>Birth Date (Birthday):
-                        </label>
-                        <input type="date" class="form-control rounded-3" id="customerBirthDate">
-                        <div class="form-text extra-small">Used for automated birthday perks & campaigns.</div>
-                    </div>
-                    <div class="col-md-5 d-flex align-items-end pb-1">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" id="customerOptOutMarketing">
-                            <label class="form-check-label extra-small fw-semibold text-secondary" for="customerOptOutMarketing">Opt out marketing</label>
-                        </div>
-                    </div>
-                </div>
-                <div class="row g-2 mb-3">
-                    <div class="col-md-4">
-                        <label for="customerNailShape" class="form-label fw-semibold text-secondary small mb-1">
-                            💅 Nail Shape:
-                        </label>
-                        <select class="form-select rounded-3" id="customerNailShape">
-                            <option value="">Select Shape...</option>
-                            <option value="Almond">Almond</option>
-                            <option value="Coffin">Coffin / Ballerina</option>
-                            <option value="Square">Square</option>
-                            <option value="Squoval">Squoval</option>
-                            <option value="Stiletto">Stiletto</option>
-                            <option value="Oval">Oval</option>
-                            <option value="Round">Round</option>
-                            <option value="Natural">Natural</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label for="customerNailLength" class="form-label fw-semibold text-secondary small mb-1">
-                            📏 Nail Length:
-                        </label>
-                        <select class="form-select rounded-3" id="customerNailLength">
-                            <option value="">Select Length...</option>
-                            <option value="Short">Short (Active)</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Long">Long</option>
-                            <option value="Extra Long">Extra Long (XL)</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label for="customerNailSystem" class="form-label fw-semibold text-secondary small mb-1">
-                            💎 System / Material:
-                        </label>
-                        <select class="form-select rounded-3" id="customerNailSystem">
-                            <option value="">Select System...</option>
-                            <option value="Gel-X">Gel-X Extensions</option>
-                            <option value="Bio Gel">Bio Gel Sculpting</option>
-                            <option value="Acrylic">Acrylic Sculpting</option>
-                            <option value="Dip Powder">Dip Powder</option>
-                            <option value="Builder Gel">Builder in a Bottle (BIAB)</option>
-                            <option value="Shellac">Shellac / Gel Polish</option>
-                            <option value="Natural">Natural Nails</option>
-                        </select>
-                    </div>
+                <div class="mb-3">
+                    <label for="customerBirthDate" class="form-label fw-semibold text-secondary small mb-1">
+                        <i class="bi bi-cake2-fill text-pink me-1"></i>Birth Date (Birthday):
+                    </label>
+                    <input type="date" class="form-control rounded-3" id="customerBirthDate">
                 </div>
                 <div class="mb-3">
                     <label for="customerFavoriteColors" class="form-label fw-semibold text-secondary small mb-1">
@@ -535,46 +481,6 @@
                     <div class="col-sm-6">
                         <label for="sessionTechName" class="form-label fw-semibold small text-secondary">Technician Name</label>
                         <input type="text" class="form-control rounded-3" id="sessionTechName" placeholder="e.g. Chloe Vance">
-                    </div>
-                </div>
-
-                <div class="row g-2 mb-3">
-                    <div class="col-4">
-                        <label for="sessionNailShape" class="form-label fw-semibold small text-secondary">Shape</label>
-                        <select class="form-select rounded-3" id="sessionNailShape">
-                            <option value="">Default...</option>
-                            <option value="Almond">Almond</option>
-                            <option value="Coffin">Coffin</option>
-                            <option value="Square">Square</option>
-                            <option value="Squoval">Squoval</option>
-                            <option value="Stiletto">Stiletto</option>
-                            <option value="Oval">Oval</option>
-                            <option value="Round">Round</option>
-                            <option value="Natural">Natural</option>
-                        </select>
-                    </div>
-                    <div class="col-4">
-                        <label for="sessionNailLength" class="form-label fw-semibold small text-secondary">Length</label>
-                        <select class="form-select rounded-3" id="sessionNailLength">
-                            <option value="">Default...</option>
-                            <option value="Short">Short</option>
-                            <option value="Medium">Medium</option>
-                            <option value="Long">Long</option>
-                            <option value="Extra Long">XL</option>
-                        </select>
-                    </div>
-                    <div class="col-4">
-                        <label for="sessionNailSystem" class="form-label fw-semibold small text-secondary">System</label>
-                        <select class="form-select rounded-3" id="sessionNailSystem">
-                            <option value="">Default...</option>
-                            <option value="Gel-X">Gel-X</option>
-                            <option value="Bio Gel">Bio Gel</option>
-                            <option value="Acrylic">Acrylic</option>
-                            <option value="Dip Powder">Dip</option>
-                            <option value="Builder Gel">BIAB</option>
-                            <option value="Shellac">Shellac</option>
-                            <option value="Natural">Natural</option>
-                        </select>
                     </div>
                 </div>
 
@@ -959,7 +865,6 @@
             const safeName = (customer.name || '').replace(/'/g, "\\'");
             const safeEmail = (customer.email || '').replace(/'/g, "\\'");
             const safePhone = (customer.phone || '').replace(/'/g, "\\'");
-            const optOut = customer.optOutMarketing === true;
             const points = customer.loyaltyPoints || 0;
             const pointsVal = (points * 0.10).toFixed(2);
 
@@ -980,7 +885,6 @@
                     <td class="fw-semibold customer-row-clickable" data-label="Full Name" onclick="openCustomerHistory(${customer.id}, '${safeName}', '${safeEmail}', '${safePhone}')" title="Click to view history and audit log">
                         <span>
                             <i class="bi bi-person-fill text-pink me-1"></i>${customer.name || 'N/A'}
-                            ${optOut ? '<span class="badge bg-secondary-subtle text-secondary ms-1 extra-small" title="Opted out of marketing">No Promo</span>' : ''}
                         </span>
                     </td>
                     <td data-label="Email"><a href="mailto:${customer.email || ''}" class="text-decoration-none">${customer.email || 'N/A'}</a></td>
@@ -1024,14 +928,10 @@
         document.getElementById('customerName').value = '';
         document.getElementById('customerEmail').value = '';
         document.getElementById('customerPhone').value = '';
-        document.getElementById('customerNailShape').value = '';
-        document.getElementById('customerNailLength').value = '';
-        document.getElementById('customerNailSystem').value = '';
         document.getElementById('customerFavoriteColors').value = '';
         document.getElementById('customerCuticleCareNotes').value = '';
         document.getElementById('customerLoyaltyPoints').value = '0';
         document.getElementById('customerBirthDate').value = '';
-        document.getElementById('customerOptOutMarketing').checked = false;
         document.getElementById('customerMedicalFlags').value = '';
         document.getElementById('customerColorFormula').value = '';
         document.getElementById('modalTitle').innerText = 'Add New Customer';
@@ -1046,14 +946,10 @@
         document.getElementById('customerName').value = c.name || '';
         document.getElementById('customerEmail').value = c.email || '';
         document.getElementById('customerPhone').value = c.phone || '';
-        document.getElementById('customerNailShape').value = c.nailShape || '';
-        document.getElementById('customerNailLength').value = c.nailLength || '';
-        document.getElementById('customerNailSystem').value = c.nailSystem || '';
         document.getElementById('customerFavoriteColors').value = c.favoriteColors || '';
         document.getElementById('customerCuticleCareNotes').value = c.cuticleCareNotes || '';
         document.getElementById('customerLoyaltyPoints').value = c.loyaltyPoints || 0;
         document.getElementById('customerBirthDate').value = c.birthDate || '';
-        document.getElementById('customerOptOutMarketing').checked = (c.optOutMarketing === true);
         document.getElementById('customerMedicalFlags').value = c.medicalFlags || '';
         document.getElementById('customerColorFormula').value = c.colorFormula || '';
         document.getElementById('modalTitle').innerText = 'Edit Customer';
@@ -1065,14 +961,10 @@
         const name = document.getElementById('customerName').value.trim();
         const email = document.getElementById('customerEmail').value.trim();
         const phone = document.getElementById('customerPhone').value.trim();
-        const nailShape = document.getElementById('customerNailShape').value.trim();
-        const nailLength = document.getElementById('customerNailLength').value.trim();
-        const nailSystem = document.getElementById('customerNailSystem').value.trim();
         const favoriteColors = document.getElementById('customerFavoriteColors').value.trim();
         const cuticleCareNotes = document.getElementById('customerCuticleCareNotes').value.trim();
         const loyaltyPoints = parseInt(document.getElementById('customerLoyaltyPoints').value) || 0;
         const birthDate = document.getElementById('customerBirthDate').value || null;
-        const optOutMarketing = document.getElementById('customerOptOutMarketing').checked;
         const medicalFlags = document.getElementById('customerMedicalFlags').value.trim();
         const colorFormula = document.getElementById('customerColorFormula').value.trim();
 
@@ -1093,9 +985,9 @@
                     'X-Tenant-ID': activeTenant
                 },
                 body: JSON.stringify({
-                    name, email, phone, nailShape, nailLength, nailSystem,
+                    name, email, phone,
                     favoriteColors, cuticleCareNotes, medicalFlags, colorFormula,
-                    loyaltyPoints, birthDate, optOutMarketing
+                    loyaltyPoints, birthDate
                 })
             });
 
@@ -1221,9 +1113,6 @@
         }
 
         // 2. Digital Client Card & Nail Style Profile
-        const shape = customer.nailShape || 'Not set';
-        const length = customer.nailLength || 'Not set';
-        const system = customer.nailSystem || 'Not set';
         const favoriteColors = customer.favoriteColors || customer.colorFormula || 'No favorite shades recorded yet';
 
         const digitalCardHtml = `
@@ -1237,27 +1126,6 @@
                             onclick="openLogNailSessionModal(${customer.id})">
                         <i class="bi bi-camera-fill"></i> + Log Session &amp; Photo
                     </button>
-                </div>
-
-                <div class="row g-2 mb-2">
-                    <div class="col-4">
-                        <div class="p-2 bg-light rounded-3 text-center border">
-                            <div class="extra-small text-muted text-uppercase fw-semibold">Shape</div>
-                            <div class="fw-bold text-dark mt-1 text-truncate">${shape}</div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="p-2 bg-light rounded-3 text-center border">
-                            <div class="extra-small text-muted text-uppercase fw-semibold">Length</div>
-                            <div class="fw-bold text-dark mt-1 text-truncate">${length}</div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="p-2 bg-light rounded-3 text-center border">
-                            <div class="extra-small text-muted text-uppercase fw-semibold">System</div>
-                            <div class="fw-bold text-pink mt-1 text-truncate">${system}</div>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="p-2 bg-light rounded-3 border mb-2">
@@ -1341,11 +1209,6 @@
                                             <div class="fw-bold text-dark extra-small text-truncate" title="${n.colorDetails || 'Nail Consultation'}">
                                                 ${n.colorDetails || 'Nail Consultation'}
                                             </div>
-                                            ${(n.nailShape || n.nailSystem) ? `
-                                                <div class="text-muted extra-small mt-1">
-                                                    ${n.nailShape || ''} ${n.nailLength ? '• ' + n.nailLength : ''} ${n.nailSystem ? '• ' + n.nailSystem : ''}
-                                                </div>
-                                            ` : ''}
                                             ${n.technicianName ? `
                                                 <div class="text-secondary extra-small mt-1">
                                                     <i class="bi bi-person me-1"></i>Tech: ${n.technicianName}
@@ -1418,9 +1281,8 @@
                 <div class="card border-0 bg-light rounded-4 p-3 mb-3 border">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small fw-bold text-dark d-flex align-items-center gap-1">
-                            <i class="bi bi-cake2-fill text-pink"></i> Client Birthday & Retention
+                            <i class="bi bi-cake2-fill text-pink"></i> Client Birthday
                         </span>
-                        ${customer.optOutMarketing ? '<span class="badge bg-secondary">Opted Out Marketing</span>' : '<span class="badge bg-success-subtle text-success border">Opted-In</span>'}
                     </div>
                     <div class="d-flex justify-content-between align-items-center mt-1">
                         <div class="fw-bold text-dark fs-6">🎂 ${bMonthName} ${bD}</div>
@@ -1574,21 +1436,15 @@
         document.getElementById('sessionDate').value = `${y}-${m}-${d}`;
 
         document.getElementById('sessionTechName').value = '';
-        document.getElementById('sessionNailShape').value = '';
-        document.getElementById('sessionNailLength').value = '';
-        document.getElementById('sessionNailSystem').value = '';
         document.getElementById('sessionColorDetails').value = '';
         document.getElementById('sessionNotes').value = '';
         document.getElementById('sessionPhotoUrl').value = '';
         document.getElementById('sessionPhotoFile').value = '';
         clearSessionPhoto();
 
-        // Pre-fill default shape/length/system from customer if available
+        // Pre-fill default color formula from customer if available
         const cust = customersCache.find(c => c.id === customerId);
         if (cust) {
-            if (cust.nailShape) document.getElementById('sessionNailShape').value = cust.nailShape;
-            if (cust.nailLength) document.getElementById('sessionNailLength').value = cust.nailLength;
-            if (cust.nailSystem) document.getElementById('sessionNailSystem').value = cust.nailSystem;
             if (cust.colorFormula) document.getElementById('sessionColorDetails').value = cust.colorFormula;
         }
 
@@ -1653,9 +1509,6 @@
         const payload = {
             serviceDate: serviceDate,
             technicianName: document.getElementById('sessionTechName').value.trim() || null,
-            nailShape: document.getElementById('sessionNailShape').value.trim() || null,
-            nailLength: document.getElementById('sessionNailLength').value.trim() || null,
-            nailSystem: document.getElementById('sessionNailSystem').value.trim() || null,
             colorDetails: colorDetails,
             notes: document.getElementById('sessionNotes').value.trim() || null,
             photoUrl: currentPhotoBase64 || null

@@ -349,6 +349,43 @@
             transform: scale(1.04);
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28) !important;
         }
+        @media (max-width: 767.98px) {
+            .floating-action-bar {
+                bottom: 12px;
+                left: 12px;
+                right: 12px;
+                width: auto;
+                max-width: none;
+                transform: translateY(140%);
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+                padding: 12px 14px;
+                border-radius: 16px;
+            }
+            .floating-action-bar.visible {
+                transform: translateY(0);
+            }
+            .floating-action-bar > .d-flex {
+                justify-content: center;
+                min-width: 0;
+            }
+            .floating-action-bar > .d-flex > div {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                text-align: center;
+                min-width: 0;
+            }
+            .floating-action-bar .btn {
+                width: 100%;
+                justify-content: center;
+                white-space: nowrap;
+                padding: 10px 16px !important;
+            }
+        }
 
         /* Responsive Time Slot Grid Cards */
         .time-slots-grid {
@@ -833,7 +870,7 @@
                                 </div>
                             </div>
                             <button type="button" class="btn btn-pink rounded-pill px-4 py-2 fw-bold floating-btn-glow d-flex align-items-center gap-2" onclick="handleStep2Continue()">
-                                <span id="floatingStaffNextBtnLabel">Next: Details &amp; Confirm</span>
+                                <span id="floatingStaffNextBtnLabel">Next</span>
                                 <i class="bi bi-arrow-right"></i>
                             </button>
                         </div>
@@ -4419,7 +4456,7 @@
                 nextLabel.textContent = isLastStaffStep ? 'Next: Details & Confirm' : 'Next: Guest 2 Staff';
             }
             if (floatingNextBtnLabel) {
-                floatingNextBtnLabel.textContent = isLastStaffStep ? 'Next: Details & Confirm' : 'Next: Guest 2 Staff';
+                floatingNextBtnLabel.textContent = 'Next';
             }
         } catch (err) {
             console.error('Error loading staff:', err);

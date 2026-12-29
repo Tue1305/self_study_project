@@ -672,14 +672,38 @@
         return brandTitle ? brandTitle.textContent.replace('Admin Portal', '').trim() || "Jenny's Nail Studio" : "Jenny's Nail Studio";
     }
 
+    let pendingOwnerUnlockAction = 'EOD';
+    let pendingOwnerUnlockCallback = null;
+
+    // Public method: Open Owner Password Security Gate without opening EOD modal
+    window.openOwnerUnlockModal = function (onSuccess) {
+        injectEodModals();
+        if (sessionStorage.getItem('eod_owner_verified') === 'true') {
+            if (typeof onSuccess === 'function') onSuccess();
+            return;
+        }
+        pendingOwnerUnlockAction = 'CALLBACK';
+        pendingOwnerUnlockCallback = typeof onSuccess === 'function' ? onSuccess : null;
+        const pwModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('eodPasswordModal'));
+        document.getElementById('eodOwnerPasswordInput').value = '';
+        document.getElementById('eodPasswordAlert').classList.add('d-none');
+        pwModal.show();
+        setTimeout(() => {
+            const input = document.getElementById('eodOwnerPasswordInput');
+            if (input) input.focus();
+        }, 400);
+    };
+
     // Public method: Open EOD Register Modal (with owner password security gate)
     window.openEodRegisterModal = function () {
         injectEodModals();
 
         const isVerified = sessionStorage.getItem('eod_owner_verified') === 'true';
         if (!isVerified) {
+            pendingOwnerUnlockAction = 'EOD';
+            pendingOwnerUnlockCallback = null;
             // Prompt for Owner Password
-            const pwModal = new bootstrap.Modal(document.getElementById('eodPasswordModal'));
+            const pwModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('eodPasswordModal'));
             document.getElementById('eodOwnerPasswordInput').value = '';
             document.getElementById('eodPasswordAlert').classList.add('d-none');
             pwModal.show();
@@ -747,8 +771,17 @@
                 const pwModal = bootstrap.Modal.getInstance(pwModalEl);
                 if (pwModal) pwModal.hide();
 
-                // Open Main Register Modal
-                showEodRegisterModal();
+                window.dispatchEvent(new CustomEvent('owner-unlocked'));
+
+                if (pendingOwnerUnlockAction === 'CALLBACK') {
+                    const cb = pendingOwnerUnlockCallback;
+                    pendingOwnerUnlockAction = 'EOD';
+                    pendingOwnerUnlockCallback = null;
+                    if (typeof cb === 'function') cb();
+                } else {
+                    // Open Main Register Modal
+                    showEodRegisterModal();
+                }
             } else {
                 alertBox.textContent = data.message || 'Incorrect owner password. Access denied.';
                 alertBox.classList.remove('d-none');
@@ -768,8 +801,10 @@
         sessionStorage.removeItem('eod_owner_name');
 
         const regModalEl = document.getElementById('eodRegisterModal');
-        const regModal = bootstrap.Modal.getInstance(regModalEl);
+        const regModal = regModalEl ? bootstrap.Modal.getInstance(regModalEl) : null;
         if (regModal) regModal.hide();
+
+        window.dispatchEvent(new CustomEvent('owner-locked'));
     };
 
     function showEodRegisterModal() {

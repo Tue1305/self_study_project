@@ -269,14 +269,26 @@
                     <i class="bi bi-database-down fs-4"></i>
                 </div>
                 <div>
-                    <h4 class="h5 fw-bold text-dark mb-1">Local SQLite Database Backup</h4>
-                    <div class="small text-muted">Download a single portable <code>.db</code> file containing all appointments, staff, services, and sales to save on USB or cloud drive.</div>
+                    <h4 class="h5 fw-bold text-dark mb-1">Local Database Backup &amp; Restore</h4>
+                    <div class="small text-muted">Export everything as a portable <code>.sql</code> (or <code>.db</code>) backup file, or import a saved <code>.sql</code> backup to restore your salon data.</div>
+                    <div id="sqliteBackupStatus" class="small fw-semibold mt-1 d-none"></div>
                 </div>
             </div>
-            <button type="button" id="btnDownloadSqliteBackup" class="btn btn-success fw-bold px-4 py-2 rounded-3 d-inline-flex align-items-center gap-2" onclick="downloadSqliteBackupFile()">
-                <i class="bi bi-download"></i>
-                <span>Download Backup (.db)</span>
-            </button>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" id="btnExportSqliteSql" class="btn btn-success fw-bold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2" onclick="downloadSqliteSqlBackup()">
+                    <i class="bi bi-file-earmark-code"></i>
+                    <span>Backup (.sql)</span>
+                </button>
+                <input type="file" id="sqliteSqlImportInput" accept=".sql" class="d-none" onchange="handleSqliteSqlImportFile(this)">
+                <button type="button" id="btnImportSqliteSql" class="btn btn-outline-primary fw-bold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2" onclick="triggerSqliteSqlImport()">
+                    <i class="bi bi-upload"></i>
+                    <span>Import (.sql)</span>
+                </button>
+                <button type="button" id="btnDownloadSqliteBackup" class="btn btn-outline-success fw-semibold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2" onclick="downloadSqliteBackupFile()">
+                    <i class="bi bi-download"></i>
+                    <span>Backup (.db)</span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -735,6 +747,121 @@
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
             }
+        }
+    }
+
+    function setSqliteBackupStatus(message, type) {
+        const el = document.getElementById('sqliteBackupStatus');
+        if (!el) return;
+        el.className = `small fw-semibold mt-1 text-${type || 'secondary'}`;
+        el.textContent = message;
+        el.classList.remove('d-none');
+    }
+
+    async function downloadSqliteSqlBackup() {
+        const btn = document.getElementById('btnExportSqliteSql');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Exporting...</span>';
+        }
+        try {
+            const authToken = localStorage.getItem('accessToken') || localStorage.getItem('token') || '';
+            const headers = { 'X-Tenant-ID': getActiveTenant() };
+            if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+            const res = await fetch('/api/admin/backup-sql', { headers });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.message || 'SQL backup export failed');
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            a.href = url;
+            a.download = `salon-backup-${y}-${m}-${d}.sql`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            setSqliteBackupStatus('SQL backup downloaded successfully.', 'success');
+        } catch (err) {
+            setSqliteBackupStatus(err.message || 'Failed to export SQL backup.', 'danger');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+    }
+
+    function triggerSqliteSqlImport() {
+        const input = document.getElementById('sqliteSqlImportInput');
+        if (input) {
+            input.value = '';
+            input.click();
+        }
+    }
+
+    async function handleSqliteSqlImportFile(input) {
+        const file = input && input.files ? input.files[0] : null;
+        if (!file) return;
+
+        if (!file.name.toLowerCase().endsWith('.sql')) {
+            setSqliteBackupStatus('Please select a valid .sql backup file.', 'danger');
+            input.value = '';
+            return;
+        }
+
+        const confirmed = confirm(
+            `Import "${file.name}" and replace current database data?\n\n` +
+            `A safety .db snapshot will be created automatically before importing.`
+        );
+        if (!confirmed) {
+            input.value = '';
+            return;
+        }
+
+        const btn = document.getElementById('btnImportSqliteSql');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Importing...</span>';
+        }
+        setSqliteBackupStatus('Importing SQL backup...', 'secondary');
+
+        try {
+            const authToken = localStorage.getItem('accessToken') || localStorage.getItem('token') || '';
+            const formData = new FormData();
+            formData.append('file', file);
+
+            const headers = { 'X-Tenant-ID': getActiveTenant() };
+            if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+
+            const res = await fetch('/api/admin/import-sql', {
+                method: 'POST',
+                headers,
+                body: formData
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.message || 'SQL import failed.');
+            }
+            const msg = data.message || 'SQL database imported successfully!';
+            setSqliteBackupStatus(msg + (data.safetyBackup ? ` (Safety snapshot: ${data.safetyBackup})` : ''), 'success');
+            alert(msg + '\nThe page will now reload with the restored data.');
+            window.location.reload();
+        } catch (err) {
+            setSqliteBackupStatus(err.message || 'Failed to import SQL backup.', 'danger');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+            input.value = '';
         }
     }
 

@@ -293,7 +293,86 @@ class SqliteProfileSmokeTest {
                     org.springframework.security.access.AccessDeniedException.class,
                     () -> posFinancialController.listTransactions(today, req)
             );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> tenantConfigController.downloadSqliteSqlBackup()
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> tenantConfigController.importSqliteSqlBackup(
+                            new org.springframework.mock.web.MockMultipartFile(
+                                    "file", "backup.sql", "application/sql", "SELECT 1;".getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                            )
+                    )
+            );
         } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sqlBackupExportAndImportRoundTripRestoresAllDataInSqlite() {
+        long originalServiceCount = serviceRepository.count();
+        long originalUserCount = userRepository.count();
+
+        AppointmentTransaction tx = new AppointmentTransaction();
+        tx.setTenantId("default");
+        tx.setAppointmentId(99887L);
+        tx.setNailTechId(1L);
+        tx.setNailTechName("SqlBackupTestTech");
+        tx.setSubtotal(new BigDecimal("42.00"));
+        tx.setTaxAmount(BigDecimal.ZERO);
+        tx.setTipAmount(new BigDecimal("8.00"));
+        tx.setDiscountAmount(BigDecimal.ZERO);
+        tx.setTotalAmount(new BigDecimal("50.00"));
+        tx.setPaymentMethod("CASH");
+        tx.setCreatedAt(LocalDate.now().atTime(11, 15));
+        transactionRepository.save(tx);
+        long txCountBeforeExport = transactionRepository.count();
+
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        "admin",
+                        "pw",
+                        java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))
+                )
+        );
+        try {
+            ResponseEntity<?> exportResp = tenantConfigController.downloadSqliteSqlBackup();
+            assertEquals(200, exportResp.getStatusCode().value());
+            ByteArrayResource res = (ByteArrayResource) exportResp.getBody();
+            byte[] sqlBytes = res.getByteArray();
+            String sqlText = new String(sqlBytes, java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(sqlText.contains("INSERT INTO \"services\""), "SQL dump should contain services inserts");
+            assertTrue(sqlText.contains("SqlBackupTestTech"), "SQL dump should contain saved transaction");
+
+            // Wipe transactions, then import SQL backup to restore them
+            transactionRepository.deleteAll();
+            assertEquals(0, transactionRepository.count());
+
+            org.springframework.mock.web.MockMultipartFile sqlFile = new org.springframework.mock.web.MockMultipartFile(
+                    "file", "salon-backup.sql", "application/sql", sqlBytes
+            );
+            ResponseEntity<?> importResp = tenantConfigController.importSqliteSqlBackup(sqlFile);
+            assertEquals(200, importResp.getStatusCode().value());
+            Map<String, Object> body = (Map<String, Object>) importResp.getBody();
+            assertTrue(((Number) body.get("statementsExecuted")).intValue() > 0);
+
+            assertEquals(originalServiceCount, serviceRepository.count());
+            assertEquals(originalUserCount, userRepository.count());
+            assertEquals(txCountBeforeExport, transactionRepository.count());
+
+            // Clean up safety .db snapshot if created in working directory during test
+            Object safetyBackup = body.get("safetyBackup");
+            if (safetyBackup != null) {
+                try {
+                    Files.deleteIfExists(Path.of(safetyBackup.toString()));
+                } catch (Exception ignored) {
+                }
+            }
+        } finally {
+            transactionRepository.deleteAll();
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
     }

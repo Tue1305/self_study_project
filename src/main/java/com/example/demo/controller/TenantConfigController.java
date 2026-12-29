@@ -3,6 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.dto.TenantConfigDto;
 import com.example.demo.entity.TenantConfig;
 import com.example.demo.repository.TenantConfigRepository;
+import com.example.demo.service.SqliteSqlBackupService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,17 +14,21 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.sql.DataSource;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @RestController
@@ -42,6 +47,15 @@ public class TenantConfigController {
 
     @Value("${spring.datasource.url:}")
     private String datasourceUrl = "";
+
+    private SqliteSqlBackupService sqliteSqlBackupService = new SqliteSqlBackupService();
+
+    @Autowired(required = false)
+    public void setSqliteSqlBackupService(SqliteSqlBackupService sqliteSqlBackupService) {
+        if (sqliteSqlBackupService != null) {
+            this.sqliteSqlBackupService = sqliteSqlBackupService;
+        }
+    }
 
     @Autowired(required = false)
     private DataSource dataSource;
@@ -150,6 +164,73 @@ public class TenantConfigController {
                 } catch (Exception ignored) {
                 }
             }
+        }
+    }
+
+    @GetMapping("/api/admin/backup-sql")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    public ResponseEntity<?> downloadSqliteSqlBackup() {
+        if (!isSqliteDatasource() || dataSource == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "SQL backup export is only active when running with --spring.profiles.active=sqlite."
+            ));
+        }
+
+        try {
+            byte[] sqlBytes = sqliteSqlBackupService.exportSqlDump(dataSource);
+            String filename = "salon-backup-" + LocalDate.now() + ".sql";
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .contentType(MediaType.parseMediaType("application/sql; charset=UTF-8"))
+                    .contentLength(sqlBytes.length)
+                    .body(new ByteArrayResource(sqlBytes));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Failed to export SQL backup: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping(value = "/api/admin/import-sql", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    public ResponseEntity<?> importSqliteSqlBackup(@RequestParam("file") MultipartFile file) {
+        if (!isSqliteDatasource() || dataSource == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "SQL backup import is only active when running with --spring.profiles.active=sqlite."
+            ));
+        }
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Please choose a non-empty .sql backup file."));
+        }
+        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase(Locale.ROOT) : "";
+        if (!originalName.endsWith(".sql")) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Only .sql backup files can be imported."));
+        }
+
+        String safetyFileName = null;
+        try {
+            // Create an automatic safety .db snapshot before replacing data
+            String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+            Path safetyPath = Path.of("salon-data.pre-import-" + stamp + ".db").toAbsolutePath();
+            String escapedSafety = safetyPath.toString().replace("'", "''");
+            try (Connection conn = dataSource.getConnection();
+                 Statement stmt = conn.createStatement()) {
+                stmt.execute("VACUUM INTO '" + escapedSafety + "'");
+                safetyFileName = safetyPath.getFileName().toString();
+            } catch (Exception ignored) {
+                safetyFileName = null;
+            }
+
+            String sqlContent = new String(file.getBytes(), StandardCharsets.UTF_8);
+            Map<String, Object> result = new LinkedHashMap<>(sqliteSqlBackupService.importSqlDump(dataSource, sqlContent));
+            if (safetyFileName != null) {
+                result.put("safetyBackup", safetyFileName);
+            }
+            return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Failed to import SQL backup (no changes were saved): " + e.getMessage()));
         }
     }
 

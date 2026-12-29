@@ -452,6 +452,7 @@ public class PosFinancialController {
      * List all transactions for the tenant with optional date filtering
      */
     @GetMapping("/transactions")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<?> listTransactions(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             HttpServletRequest request
@@ -590,6 +591,7 @@ public class PosFinancialController {
     }
 
     @GetMapping("/daily-summary")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<?> getDailySummary(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
@@ -806,6 +808,7 @@ public class PosFinancialController {
      * and snapshots financial summary and staff payroll slips.
      */
     @PostMapping("/register-close")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> closeRegister(
             @RequestBody(required = false) Map<String, Object> payload,
@@ -914,6 +917,7 @@ public class PosFinancialController {
      * Get register closing status for a specific date
      */
     @GetMapping("/register-close")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<?> getRegisterClose(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             HttpServletRequest request
@@ -934,6 +938,7 @@ public class PosFinancialController {
      * Lists recent register closes for the tenant
      */
     @GetMapping("/register-closes")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<?> listRegisterCloses(HttpServletRequest request) {
         String tenantId = tenantContextResolver.resolveTenantId(request);
         if (eodRegisterCloseRepository == null) {
@@ -948,6 +953,7 @@ public class PosFinancialController {
      * and salon house share.
      */
     @GetMapping("/payroll-report")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<?> getPayrollReport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
@@ -985,6 +991,7 @@ public class PosFinancialController {
      * Exports weekly or date-range payroll report as an RFC-4180 CSV spreadsheet.
      */
     @GetMapping(value = "/payroll-report/export-csv", produces = "text/csv")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<byte[]> exportPayrollCsv(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
@@ -1212,7 +1219,7 @@ public class PosFinancialController {
      * and repeat vs. new client rate for the requested rolling window (default 30 days).
      */
     @GetMapping("/analytics")
-    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN', 'ROLE_STAFF', 'STAFF', 'ROLE_NAIL_TECH')")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<?> getSalonAnalytics(
             @RequestParam(defaultValue = "30") int days,
             HttpServletRequest request
@@ -1463,6 +1470,7 @@ public class PosFinancialController {
     }
 
     @GetMapping("/printers")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     public ResponseEntity<Map<String, Object>> listOsPrinters() {
         List<Map<String, Object>> printers = thermalPrintService.listPrinters();
         String recommended = printers.stream()
@@ -1481,6 +1489,7 @@ public class PosFinancialController {
     }
 
     @PostMapping("/print-eod")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
     @SuppressWarnings("unchecked")
     public ResponseEntity<Map<String, Object>> printEodDirectToUsb(@RequestBody Map<String, Object> payload) {
         String printerName = payload.get("printerName") != null ? String.valueOf(payload.get("printerName")).trim() : null;

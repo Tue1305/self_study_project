@@ -246,4 +246,55 @@ class SqliteProfileSmokeTest {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
     }
+
+    @Test
+    void staffCannotAccessAdminOnlyPosReportsOrEodEndpoints() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("X-Tenant-ID", "default");
+        LocalDate today = LocalDate.now();
+
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        "staff_tech",
+                        "pw",
+                        java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_NAIL_TECH"))
+                )
+        );
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.getDailySummary(null, today, today, req)
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.getPayrollReport(today, today, null, req)
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.exportPayrollCsv(today, today, null, req)
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.closeRegister(Map.of(), req)
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.getSalonAnalytics(30, req)
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.printEodDirectToUsb(Map.of())
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.listOsPrinters()
+            );
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.security.access.AccessDeniedException.class,
+                    () -> posFinancialController.listTransactions(today, req)
+            );
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
 }

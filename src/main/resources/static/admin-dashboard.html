@@ -127,8 +127,8 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a id="navTechsLink" class="nav-link btn btn-light btn-sm px-3 fw-semibold text-dark me-1" href="/admin/nail-techs">
-                        <i class="bi bi-people me-1"></i> Nail Techs
+                    <a id="navTechsLink" class="nav-link btn btn-light btn-sm px-3 fw-semibold text-dark me-1" href="/admin/nail-techs" onclick="return handleStaffNavClick(event)">
+                        <i id="navTechsLockIcon" class="bi bi-lock-fill text-warning me-1"></i> Nail Techs
                     </a>
                 </li>
                 <li class="nav-item">
@@ -214,12 +214,15 @@
             <div class="card admin-card border-0 shadow-sm h-100 p-4 text-center">
                 <div class="card-body d-flex flex-column align-items-center">
                     <div class="rounded-circle bg-light p-4 text-pink mb-3 shadow-sm">
-                        <i class="bi bi-people fs-1"></i>
+                        <i id="cardTechsIcon" class="bi bi-people fs-1"></i>
                     </div>
-                    <h3 class="h4 fw-bold text-dark">Nail Technicians</h3>
+                    <h3 class="h4 fw-bold text-dark d-flex align-items-center justify-content-center gap-2 flex-wrap">
+                        <span>Nail Technicians</span>
+                        <span id="cardTechsLockBadge" class="badge bg-dark" style="font-size: 0.62rem; letter-spacing: 0.04em;">OWNER LOCKED</span>
+                    </h3>
                     <p class="text-muted small mb-4">Add new staff members, update specialties, or remove nail technicians from the roster.</p>
-                    <a id="cardTechsBtn" href="/admin/nail-techs" class="btn btn-pink mt-auto w-100 fw-semibold">
-                        Manage Staff <i class="bi bi-arrow-right ms-1"></i>
+                    <a id="cardTechsBtn" href="/admin/nail-techs" class="btn btn-dark mt-auto w-100 fw-semibold" onclick="return handleStaffNavClick(event)">
+                        <i class="bi bi-lock-fill text-warning me-1"></i> Unlock Staff
                     </a>
                 </div>
             </div>
@@ -1563,6 +1566,44 @@
         if (isUnlocked) {
             loadSalonAnalytics(typeof currentAnalyticsDays !== 'undefined' ? currentAnalyticsDays : 30);
         }
+
+        // Sync Nail Technicians (Staff Database) card and nav lock state
+        const techBadge = document.getElementById('cardTechsLockBadge');
+        const techBtn = document.getElementById('cardTechsBtn');
+        const techIcon = document.getElementById('cardTechsIcon');
+        const navTechIcon = document.getElementById('navTechsLockIcon');
+        if (techBadge) techBadge.classList.toggle('d-none', isUnlocked);
+        if (techIcon) {
+            techIcon.className = isUnlocked ? 'bi bi-people fs-1' : 'bi bi-lock-fill fs-1';
+        }
+        if (techBtn) {
+            techBtn.classList.toggle('btn-pink', isUnlocked);
+            techBtn.classList.toggle('btn-dark', !isUnlocked);
+            techBtn.innerHTML = isUnlocked
+                ? 'Manage Staff <i class="bi bi-arrow-right ms-1"></i>'
+                : '<i class="bi bi-lock-fill text-warning me-1"></i> Unlock Staff';
+        }
+        if (navTechIcon) {
+            navTechIcon.className = isUnlocked
+                ? 'bi bi-people me-1'
+                : 'bi bi-lock-fill text-warning me-1';
+        }
+    }
+
+    function handleStaffNavClick(event) {
+        if (sessionStorage.getItem('eod_owner_verified') === 'true') {
+            return true;
+        }
+        if (event) event.preventDefault();
+        if (typeof window.openOwnerUnlockModal === 'function') {
+            window.openOwnerUnlockModal(() => {
+                syncAnalyticsLockState();
+                window.location.href = '/admin/nail-techs';
+            });
+        } else {
+            openEodRegisterModal();
+        }
+        return false;
     }
 
     function unlockAnalyticsWithOwnerGate() {

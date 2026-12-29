@@ -215,34 +215,63 @@
 
 <!-- Main Container -->
 <main class="container my-5 flex-grow-1">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <h2 class="h3 fw-bold text-dark mb-0">
-            <i class="bi bi-people-fill text-pink me-2"></i><span id="staffHeading">Manage Nail Technicians</span>
-        </h2>
-        <button class="btn btn-pink btn-sm fw-semibold rounded-pill px-3 py-2 shadow-sm" onclick="openAddModal()">
-            <i class="bi bi-plus-lg me-1"></i> Add Nail Tech
-        </button>
+    <!-- Locked Staff Database Gate Card (shown until Owner Password is unlocked) -->
+    <div id="staffLockedCard" class="card border-0 shadow-sm rounded-4 bg-white">
+        <div class="card-body p-4 p-md-5 d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-light border p-3 text-secondary">
+                    <i class="bi bi-lock-fill fs-3 text-pink"></i>
+                </div>
+                <div>
+                    <h4 class="h5 fw-bold text-dark mb-1 d-flex flex-wrap align-items-center gap-2">
+                        <span>Staff Database (Nail Technicians)</span>
+                        <span class="badge bg-dark" style="font-size: 0.72rem; letter-spacing: 0.05em;">OWNER LOCKED</span>
+                    </h4>
+                    <p class="text-muted small mb-0">Hidden for privacy. Enter the owner password to view, add, edit, or remove staff records, commission splits, and passwords.</p>
+                </div>
+            </div>
+            <button type="button" class="btn btn-dark fw-bold px-4 py-2 rounded-3 shadow-sm text-nowrap d-flex align-items-center gap-2" onclick="unlockStaffWithOwnerGate()">
+                <i class="bi bi-unlock-fill text-warning"></i>
+                <span>Unlock Staff</span>
+            </button>
+        </div>
     </div>
 
-    <!-- Nail Tech Table Card -->
-    <div class="card border-0 shadow-sm rounded-4 p-4 staff-card-wrapper">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 staff-table">
-                <thead class="table-light">
-                <tr>
-                    <th>#</th>
-                    <th>Name</th>
-                    <th>Email / Username</th>
-                    <th>Specialty</th>
-                    <th>Shift Hours</th>
-                    <th>Commission Split</th>
-                    <th class="text-end">Actions</th>
-                </tr>
-                </thead>
-                <tbody id="techTableBody">
-                <!-- Populated dynamically via JavaScript -->
-                </tbody>
-            </table>
+    <div id="staffDatabaseContent" class="d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <h2 class="h3 fw-bold text-dark mb-0">
+                <i class="bi bi-people-fill text-pink me-2"></i><span id="staffHeading">Manage Nail Technicians</span>
+            </h2>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-outline-danger btn-sm fw-semibold rounded-pill px-3 py-2 shadow-sm" title="Lock Staff Database &amp; EOD" onclick="lockEodRegister()">
+                    <i class="bi bi-lock-fill me-1"></i>Lock
+                </button>
+                <button class="btn btn-pink btn-sm fw-semibold rounded-pill px-3 py-2 shadow-sm" onclick="openAddModal()">
+                    <i class="bi bi-plus-lg me-1"></i> Add Nail Tech
+                </button>
+            </div>
+        </div>
+
+        <!-- Nail Tech Table Card -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 staff-card-wrapper">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 staff-table">
+                    <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Email / Username</th>
+                        <th>Specialty</th>
+                        <th>Shift Hours</th>
+                        <th>Commission Split</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="techTableBody">
+                    <!-- Populated dynamically via JavaScript -->
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </main>
@@ -387,6 +416,7 @@
 
 <!-- Bootstrap 5.3 JavaScript Bundle -->
 <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/js/eod-register.js"></script>
 
 <script>
     const token = localStorage.getItem('accessToken') || localStorage.getItem('token');
@@ -633,12 +663,37 @@
         endSel.value = '19:00';
     }
 
+    function syncStaffLockState() {
+        const isUnlocked = sessionStorage.getItem('eod_owner_verified') === 'true';
+        const lockedCard = document.getElementById('staffLockedCard');
+        const content = document.getElementById('staffDatabaseContent');
+        if (lockedCard) lockedCard.classList.toggle('d-none', isUnlocked);
+        if (content) content.classList.toggle('d-none', !isUnlocked);
+        if (isUnlocked) {
+            loadNailTechs();
+        } else {
+            const tbody = document.getElementById('techTableBody');
+            if (tbody) tbody.innerHTML = '';
+        }
+    }
+
+    function unlockStaffWithOwnerGate() {
+        if (typeof window.openOwnerUnlockModal === 'function') {
+            window.openOwnerUnlockModal(() => syncStaffLockState());
+        } else if (typeof window.openEodRegisterModal === 'function') {
+            window.openEodRegisterModal();
+        }
+    }
+
+    window.addEventListener('owner-unlocked', syncStaffLockState);
+    window.addEventListener('owner-locked', syncStaffLockState);
+
     document.addEventListener('DOMContentLoaded', () => {
         techModalInstance = new bootstrap.Modal(document.getElementById('techModal'));
         populateShiftTimeDropdowns();
         renderSpecialtyDropdownCheckboxes();
         loadBranding();
-        loadNailTechs();
+        syncStaffLockState();
     });
 
     // Fetch nail techs scoped by tenant

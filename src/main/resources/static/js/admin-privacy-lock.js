@@ -179,20 +179,9 @@
             setLocked(true);
         });
 
-        // Try placing cleanly inside the admin navbar right-side container
-        const navContainer =
-            document.querySelector('nav .navbar-nav.ms-auto') ||
-            document.querySelector('nav .d-flex.align-items-center.gap-2') ||
-            document.querySelector('nav .container-fluid > .d-flex:last-child') ||
-            document.querySelector('nav .container > .d-flex:last-child') ||
-            document.querySelector('header .d-flex:last-child');
-
-        if (navContainer) {
-            navContainer.insertBefore(btn, navContainer.firstChild);
-        } else {
-            btn.classList.add('floating-fallback');
-            document.body.appendChild(btn);
-        }
+        // Always place as a fixed floating button at the bottom-left to keep the top navbar clean
+        btn.classList.add('floating-fallback');
+        document.body.appendChild(btn);
     }
 
     function init() {

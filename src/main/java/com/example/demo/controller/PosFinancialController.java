@@ -486,6 +486,7 @@ public class PosFinancialController {
         boolean passwordValid = false;
         boolean hasConfiguredAdmin = false;
         String verifiedOwnerName = "Store Owner";
+        String verifiedAdminUsername = null;
 
         // 1. Check authenticated user context
         try {
@@ -503,6 +504,7 @@ public class PosFinancialController {
                         if (passwordEncoder.matches(enteredPassword, u.getPassword())) {
                             passwordValid = true;
                             verifiedOwnerName = u.getName() != null ? u.getName() : u.getUsername();
+                            verifiedAdminUsername = u.getUsername();
                         }
                     }
                 }
@@ -522,6 +524,7 @@ public class PosFinancialController {
                     if (passwordEncoder.matches(enteredPassword, adminUser.getPassword())) {
                         passwordValid = true;
                         verifiedOwnerName = adminUser.getName() != null ? adminUser.getName() : adminUser.getUsername();
+                        verifiedAdminUsername = adminUser.getUsername();
                         break;
                     }
                 }
@@ -537,6 +540,7 @@ public class PosFinancialController {
                     if (passwordEncoder.matches(enteredPassword, globalAdmin.get().getPassword())) {
                         passwordValid = true;
                         verifiedOwnerName = globalAdmin.get().getName() != null ? globalAdmin.get().getName() : "Salon Administrator";
+                        verifiedAdminUsername = globalAdmin.get().getUsername();
                     }
                 }
             } catch (Exception ignored) {}
@@ -549,12 +553,9 @@ public class PosFinancialController {
         }
 
         if (passwordValid) {
-            String adminUsername = "admin";
-            if (verifiedOwnerName != null && !verifiedOwnerName.isBlank()
-                    && !"Store Owner".equalsIgnoreCase(verifiedOwnerName)
-                    && !"Salon Administrator".equalsIgnoreCase(verifiedOwnerName)) {
-                adminUsername = verifiedOwnerName;
-            }
+            String adminUsername = (verifiedAdminUsername != null && !verifiedAdminUsername.isBlank())
+                    ? verifiedAdminUsername
+                    : "admin";
             String token = null;
             if (jwtUtil != null) {
                 try {

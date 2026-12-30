@@ -971,7 +971,7 @@
                         <i class="bi bi-calendar-check me-1"></i> Calendar
                     </a>
                 </li>
-                <li class="nav-item">
+                <li id="navTechsItem" class="nav-item d-none owner-only-nav">
                     <a id="navTechsLink" class="nav-link btn btn-light btn-sm px-3 fw-semibold text-dark me-1" href="/admin/nail-techs">
                         <i class="bi bi-people me-1"></i> Nail Techs
                     </a>
@@ -986,23 +986,37 @@
                         <i class="bi bi-person-plus-fill text-pink me-1"></i> Walk-In
                     </a>
                 </li>
-                <li class="nav-item">
+                <li id="navWebsiteItem" class="nav-item d-none owner-only-nav">
                     <a id="navWebsiteLink" class="nav-link btn btn-outline-secondary btn-sm px-3 fw-semibold text-dark" href="/">
                         <i class="bi bi-globe me-1"></i> Main Website
                     </a>
                 </li>
             </ul>
-            <button id="btnEodRegisterNav" class="btn btn-dark btn-sm fw-semibold ms-auto me-2 shadow-sm d-flex align-items-center gap-1" onclick="openEodRegisterModal()" title="Daily Z-Report & Staff Commission Payouts">
-                <i class="bi bi-cash-coin text-warning"></i>
-                <span>Register Close & Payroll</span>
-            </button>
-            <button class="btn btn-outline-pink btn-sm fw-semibold" onclick="handleLogout()">
-                <i class="bi bi-box-arrow-right me-1"></i> Log Out
-            </button>
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <button id="btnEodRegisterNav" class="btn btn-dark btn-sm fw-semibold shadow-sm d-none align-items-center gap-1 owner-only-nav-flex" onclick="openEodRegisterModal()" title="Daily Z-Report & Staff Commission Payouts">
+                    <i class="bi bi-cash-coin text-warning"></i>
+                    <span>Register Close & Payroll</span>
+                </button>
+                <button class="btn btn-outline-pink btn-sm fw-semibold" onclick="handleLogout()">
+                    <i class="bi bi-box-arrow-right me-1"></i> Log Out
+                </button>
+            </div>
         </div>
     </div>
 </header>
-<script>if (window.TenantTheme && TenantTheme.syncAdminElements) TenantTheme.syncAdminElements();</script>
+<script>
+    if (window.TenantTheme && TenantTheme.syncAdminElements) TenantTheme.syncAdminElements();
+    (function syncCalOwnerNav() {
+        const unlocked = sessionStorage.getItem('eod_owner_verified') === 'true';
+        document.querySelectorAll('.owner-only-nav').forEach(el => el.classList.toggle('d-none', !unlocked));
+        document.querySelectorAll('.owner-only-nav-flex').forEach(el => {
+            el.classList.toggle('d-none', !unlocked);
+            el.classList.toggle('d-flex', unlocked);
+        });
+        window.addEventListener('owner-unlocked', syncCalOwnerNav);
+        window.addEventListener('owner-locked', syncCalOwnerNav);
+    })();
+</script>
 
 <!-- Main Container -->
 <main class="container-fluid px-4 my-4 flex-grow-1">

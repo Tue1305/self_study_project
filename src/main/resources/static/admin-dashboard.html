@@ -141,7 +141,7 @@
                         <i class="bi bi-person-plus-fill text-pink me-1"></i> Walk-In
                     </a>
                 </li>
-                <li class="nav-item">
+                <li id="navWebsiteItem" class="nav-item d-none owner-only-section">
                     <a id="navWebsiteLink" class="nav-link btn btn-outline-secondary btn-sm px-3 fw-semibold text-dark" href="/">
                         <i class="bi bi-globe me-1"></i> Main Website
                     </a>
@@ -250,8 +250,24 @@
             </div>
         </div>
 
-        <!-- Card 4: Main Website (becomes Walk-In Check-In in local dashboard mode) -->
-        <div class="col-md-6 col-lg-3">
+        <!-- Card 4: Walk-In Form (always visible for front desk) -->
+        <div id="cardWalkInCol" class="col-md-6 col-lg-3">
+            <div class="card admin-card border-0 shadow-sm h-100 p-4 text-center">
+                <div class="card-body d-flex flex-column align-items-center">
+                    <div class="rounded-circle bg-light p-4 text-pink mb-3 shadow-sm">
+                        <i class="bi bi-person-plus-fill fs-1"></i>
+                    </div>
+                    <h3 class="h4 fw-bold text-dark">Walk-In Form</h3>
+                    <p class="text-muted small mb-4">Quickly check in walk-in guests, pick services, and assign a technician or Anyone Available.</p>
+                    <a id="cardWalkInBtn" href="/admin/walkin" class="btn btn-pink mt-auto w-100 fw-semibold">
+                        Open Walk-In <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 5: Main Website (hidden until Owner Mode is unlocked, and hidden in local dashboard mode) -->
+        <div id="cardWebsiteCol" class="col-md-6 col-lg-3 d-none owner-only-section">
             <div class="card admin-card border-0 shadow-sm h-100 p-4 text-center">
                 <div class="card-body d-flex flex-column align-items-center">
                     <div class="rounded-circle bg-light p-4 text-pink mb-3 shadow-sm">
@@ -298,8 +314,8 @@
         </div>
     </div>
 
-    <!-- Salon Hours & Booking Cutoff Rules Card (hidden in local dashboard mode) -->
-    <div id="salonBookingRulesCard" class="card border-0 shadow-sm rounded-4 mt-4 bg-white">
+    <!-- Salon Hours & Booking Cutoff Rules Card (hidden until Owner Mode is unlocked, and hidden in local dashboard mode) -->
+    <div id="salonBookingRulesCard" class="card border-0 shadow-sm rounded-4 mt-4 bg-white d-none owner-only-section">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div class="d-flex align-items-center gap-2">

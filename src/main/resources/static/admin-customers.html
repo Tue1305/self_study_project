@@ -281,7 +281,7 @@
                         <i class="bi bi-calendar-week me-1"></i> Calendar
                     </a>
                 </li>
-                <li class="nav-item">
+                <li id="navTechsItem" class="nav-item d-none owner-only-nav">
                     <a id="navTechsLink" class="nav-link btn btn-light btn-sm px-3 fw-semibold text-dark me-1" href="/admin/nail-techs">
                         <i class="bi bi-people me-1"></i> Nail Techs
                     </a>
@@ -296,7 +296,7 @@
                         <i class="bi bi-person-plus-fill text-pink me-1"></i> Walk-In
                     </a>
                 </li>
-                <li class="nav-item">
+                <li id="navWebsiteItem" class="nav-item d-none owner-only-nav">
                     <a id="navWebsiteLink" class="nav-link btn btn-outline-secondary btn-sm px-3 fw-semibold text-dark" href="/">
                         <i class="bi bi-globe me-1"></i> Main Website
                     </a>
@@ -308,7 +308,15 @@
         </div>
     </div>
 </header>
-<script>if (window.TenantTheme && TenantTheme.syncAdminElements) TenantTheme.syncAdminElements();</script>
+<script>
+    if (window.TenantTheme && TenantTheme.syncAdminElements) TenantTheme.syncAdminElements();
+    (function syncCustOwnerNav() {
+        const unlocked = sessionStorage.getItem('eod_owner_verified') === 'true';
+        document.querySelectorAll('.owner-only-nav').forEach(el => el.classList.toggle('d-none', !unlocked));
+        window.addEventListener('owner-unlocked', syncCustOwnerNav);
+        window.addEventListener('owner-locked', syncCustOwnerNav);
+    })();
+</script>
 
 <!-- Main Container -->
 <main class="container-fluid px-3 px-md-4 my-4 flex-grow-1" style="max-width: 1440px;">

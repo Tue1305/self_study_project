@@ -382,7 +382,13 @@ const TenantTheme = (function() {
         if (typeof document === 'undefined' || !info || info.isSqlite !== true) return;
         const backupCard = document.getElementById('sqliteBackupCard');
         if (backupCard) {
-            backupCard.classList.remove('d-none');
+            backupCard.dataset.sqliteEnabled = 'true';
+            const hasOwnerGate = !!document.getElementById('btnOwnerModeToggle');
+            const isOwnerUnlocked = sessionStorage.getItem('eod_owner_verified') === 'true';
+            if (!hasOwnerGate || isOwnerUnlocked) {
+                backupCard.classList.remove('d-none');
+            }
+            window.dispatchEvent(new CustomEvent('sqlite-mode-detected'));
         }
     }
 

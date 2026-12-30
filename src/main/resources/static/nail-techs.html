@@ -990,6 +990,8 @@
         localStorage.removeItem('userRole');
         localStorage.removeItem('tenant');
         localStorage.removeItem('active_tenant');
+        sessionStorage.removeItem('eod_owner_verified');
+        sessionStorage.removeItem('eod_owner_name');
         window.location.href = '/';
     }
 </script>

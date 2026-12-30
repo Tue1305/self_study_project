@@ -126,9 +126,9 @@
                         <i class="bi bi-calendar-week me-1"></i> Calendar
                     </a>
                 </li>
-                <li class="nav-item">
-                    <a id="navTechsLink" class="nav-link btn btn-light btn-sm px-3 fw-semibold text-dark me-1" href="/admin/nail-techs" onclick="return handleStaffNavClick(event)">
-                        <i id="navTechsLockIcon" class="bi bi-lock-fill text-warning me-1"></i> Nail Techs
+                <li id="navTechsItem" class="nav-item d-none owner-only-section">
+                    <a id="navTechsLink" class="nav-link btn btn-light btn-sm px-3 fw-semibold text-dark me-1" href="/admin/nail-techs">
+                        <i class="bi bi-people me-1"></i> Nail Techs
                     </a>
                 </li>
                 <li class="nav-item">
@@ -147,17 +147,23 @@
                     </a>
                 </li>
             </ul>
-            <button id="btnEodRegisterNav" class="btn btn-dark btn-sm fw-semibold ms-auto me-2 shadow-sm d-flex align-items-center gap-1" onclick="openEodRegisterModal()" title="Daily Z-Report & Staff Commission Payouts">
-                <i class="bi bi-cash-coin text-warning"></i>
-                <span>Register Close & Payroll</span>
-            </button>
-            <button id="btnAdminChangePassword" class="btn btn-outline-secondary btn-sm fw-semibold me-2 d-flex align-items-center gap-1" onclick="openAdminChangePasswordModal()" title="Change Owner / Admin Password">
-                <i class="bi bi-key-fill"></i>
-                <span>Change Password</span>
-            </button>
-            <button class="btn btn-outline-pink btn-sm fw-semibold" onclick="handleLogout()">
-                <i class="bi bi-box-arrow-right me-1"></i> Log Out
-            </button>
+            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto mt-2 mt-lg-0">
+                <button id="btnEodRegisterNav" class="btn btn-dark btn-sm fw-semibold shadow-sm d-none align-items-center gap-1 owner-only-flex" onclick="openEodRegisterModal()" title="Daily Z-Report & Staff Commission Payouts">
+                    <i class="bi bi-cash-coin text-warning"></i>
+                    <span>Register Close & Payroll</span>
+                </button>
+                <button id="btnAdminChangePassword" class="btn btn-outline-secondary btn-sm fw-semibold d-none align-items-center gap-1 owner-only-flex" onclick="openAdminChangePasswordModal()" title="Change Owner / Admin Password">
+                    <i class="bi bi-key-fill"></i>
+                    <span>Change Password</span>
+                </button>
+                <button id="btnOwnerModeToggle" type="button" class="btn btn-dark btn-sm fw-semibold shadow-sm d-flex align-items-center gap-1" onclick="toggleOwnerMode()" title="Unlock or lock owner-only features">
+                    <i id="ownerModeIcon" class="bi bi-lock-fill text-warning"></i>
+                    <span id="ownerModeLabel">Owner Mode</span>
+                </button>
+                <button class="btn btn-outline-pink btn-sm fw-semibold" onclick="handleLogout()">
+                    <i class="bi bi-box-arrow-right me-1"></i> Log Out
+                </button>
+            </div>
         </div>
     </div>
 </header>
@@ -170,8 +176,8 @@
         <p id="hubSubtitle" class="text-muted">Select a module below to manage your studio appointments, staff, customer database, and website.</p>
     </div>
 
-    <!-- EOD Daily Register & Staff Payroll Banner / Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden bg-white">
+    <!-- EOD Daily Register & Staff Payroll Banner / Card (hidden until Owner Mode is unlocked) -->
+    <div id="eodOwnerBanner" class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden bg-white d-none owner-only-section">
         <div class="card-body p-4 d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
             <div class="d-flex align-items-center gap-3">
                 <div class="rounded-circle bg-warning bg-opacity-10 p-3 text-warning">
@@ -209,20 +215,17 @@
             </div>
         </div>
 
-        <!-- Card 2: Nail Technicians -->
-        <div class="col-md-6 col-lg-3">
+        <!-- Card 2: Nail Technicians (hidden until Owner Mode is unlocked) -->
+        <div id="cardTechsCol" class="col-md-6 col-lg-3 d-none owner-only-section">
             <div class="card admin-card border-0 shadow-sm h-100 p-4 text-center">
                 <div class="card-body d-flex flex-column align-items-center">
                     <div class="rounded-circle bg-light p-4 text-pink mb-3 shadow-sm">
-                        <i id="cardTechsIcon" class="bi bi-people fs-1"></i>
+                        <i class="bi bi-people fs-1"></i>
                     </div>
-                    <h3 class="h4 fw-bold text-dark d-flex align-items-center justify-content-center gap-2 flex-wrap">
-                        <span>Nail Technicians</span>
-                        <span id="cardTechsLockBadge" class="badge bg-dark" style="font-size: 0.62rem; letter-spacing: 0.04em;">OWNER LOCKED</span>
-                    </h3>
+                    <h3 class="h4 fw-bold text-dark">Nail Technicians</h3>
                     <p class="text-muted small mb-4">Add new staff members, update specialties, or remove nail technicians from the roster.</p>
-                    <a id="cardTechsBtn" href="/admin/nail-techs" class="btn btn-dark mt-auto w-100 fw-semibold" onclick="return handleStaffNavClick(event)">
-                        <i class="bi bi-lock-fill text-warning me-1"></i> Unlock Staff
+                    <a id="cardTechsBtn" href="/admin/nail-techs" class="btn btn-pink mt-auto w-100 fw-semibold">
+                        Manage Staff <i class="bi bi-arrow-right ms-1"></i>
                     </a>
                 </div>
             </div>
@@ -335,30 +338,8 @@
         </div>
     </div>
 
-    <!-- Locked Revenue & Analytics Gate Card (shown until Owner Password is unlocked) -->
-    <div id="analyticsLockedCard" class="card border-0 shadow-sm rounded-4 mt-5 bg-white">
-        <div class="card-body p-4 d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="rounded-circle bg-light border p-3 text-secondary">
-                    <i class="bi bi-lock-fill fs-3 text-pink"></i>
-                </div>
-                <div>
-                    <h4 class="h5 fw-bold text-dark mb-1 d-flex flex-wrap align-items-center gap-2">
-                        <span>Revenue &amp; Salon Analytics</span>
-                        <span class="badge bg-dark" style="font-size: 0.72rem; letter-spacing: 0.05em;">OWNER LOCKED</span>
-                    </h4>
-                    <p class="text-muted small mb-0">Hidden for privacy. Enter the owner password to view revenue trends, bookings, average ticket, tips, and top services.</p>
-                </div>
-            </div>
-            <button type="button" class="btn btn-dark fw-bold px-4 py-2 rounded-3 shadow-sm text-nowrap d-flex align-items-center gap-2" onclick="unlockAnalyticsWithOwnerGate()">
-                <i class="bi bi-unlock-fill text-warning"></i>
-                <span>Unlock Analytics</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- ==================== REVENUE & ANALYTICS DASHBOARD ==================== -->
-    <section class="mt-5 d-none" id="analyticsDashboardSection">
+    <!-- ==================== REVENUE & ANALYTICS DASHBOARD (hidden until Owner Mode is unlocked) ==================== -->
+    <section class="mt-5 d-none owner-only-section" id="analyticsDashboardSection">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
                 <h2 class="h4 fw-bold text-dark mb-1 d-flex align-items-center gap-2">
@@ -626,6 +607,8 @@
         localStorage.removeItem('userRole');
         localStorage.removeItem('tenant');
         localStorage.removeItem('active_tenant');
+        sessionStorage.removeItem('eod_owner_verified');
+        sessionStorage.removeItem('eod_owner_name');
         window.location.href = '/';
     }
 
@@ -1557,70 +1540,76 @@
         }
     }
 
-    function syncAnalyticsLockState() {
+    function syncOwnerModeLayout() {
         const isUnlocked = sessionStorage.getItem('eod_owner_verified') === 'true';
-        const lockedCard = document.getElementById('analyticsLockedCard');
-        const section = document.getElementById('analyticsDashboardSection');
-        if (lockedCard) lockedCard.classList.toggle('d-none', isUnlocked);
-        if (section) section.classList.toggle('d-none', !isUnlocked);
+
+        // Dynamically show/hide all owner-only blocks (Staff card & nav, EOD banner, Analytics)
+        document.querySelectorAll('.owner-only-section').forEach(el => {
+            el.classList.toggle('d-none', !isUnlocked);
+        });
+
+        // Dynamically show/hide owner-only flex buttons (Register Close & Payroll, Change Password)
+        document.querySelectorAll('.owner-only-flex').forEach(el => {
+            el.classList.toggle('d-none', !isUnlocked);
+            el.classList.toggle('d-flex', isUnlocked);
+        });
+
+        // Show SQLite Backup & Restore card only when BOTH SQLite mode and Owner Mode are active
+        const backupCard = document.getElementById('sqliteBackupCard');
+        if (backupCard) {
+            const isSqliteEnabled = backupCard.dataset.sqliteEnabled === 'true';
+            backupCard.classList.toggle('d-none', !(isSqliteEnabled && isUnlocked));
+        }
+
+        // Update the single Owner Mode toggle button in the navbar
+        const toggleBtn = document.getElementById('btnOwnerModeToggle');
+        const toggleIcon = document.getElementById('ownerModeIcon');
+        const toggleLabel = document.getElementById('ownerModeLabel');
+        if (toggleBtn) {
+            toggleBtn.classList.toggle('btn-dark', !isUnlocked);
+            toggleBtn.classList.toggle('btn-outline-danger', isUnlocked);
+        }
+        if (toggleIcon) {
+            toggleIcon.className = isUnlocked
+                ? 'bi bi-unlock-fill'
+                : 'bi bi-lock-fill text-warning';
+        }
+        if (toggleLabel) {
+            toggleLabel.textContent = isUnlocked ? 'Lock Owner Mode' : 'Owner Mode';
+        }
+
         if (isUnlocked) {
             loadSalonAnalytics(typeof currentAnalyticsDays !== 'undefined' ? currentAnalyticsDays : 30);
         }
-
-        // Sync Nail Technicians (Staff Database) card and nav lock state
-        const techBadge = document.getElementById('cardTechsLockBadge');
-        const techBtn = document.getElementById('cardTechsBtn');
-        const techIcon = document.getElementById('cardTechsIcon');
-        const navTechIcon = document.getElementById('navTechsLockIcon');
-        if (techBadge) techBadge.classList.toggle('d-none', isUnlocked);
-        if (techIcon) {
-            techIcon.className = isUnlocked ? 'bi bi-people fs-1' : 'bi bi-lock-fill fs-1';
-        }
-        if (techBtn) {
-            techBtn.classList.toggle('btn-pink', isUnlocked);
-            techBtn.classList.toggle('btn-dark', !isUnlocked);
-            techBtn.innerHTML = isUnlocked
-                ? 'Manage Staff <i class="bi bi-arrow-right ms-1"></i>'
-                : '<i class="bi bi-lock-fill text-warning me-1"></i> Unlock Staff';
-        }
-        if (navTechIcon) {
-            navTechIcon.className = isUnlocked
-                ? 'bi bi-people me-1'
-                : 'bi bi-lock-fill text-warning me-1';
-        }
     }
 
-    function handleStaffNavClick(event) {
-        if (sessionStorage.getItem('eod_owner_verified') === 'true') {
-            return true;
+    function toggleOwnerMode() {
+        const isUnlocked = sessionStorage.getItem('eod_owner_verified') === 'true';
+        if (isUnlocked) {
+            if (typeof window.lockEodRegister === 'function') {
+                window.lockEodRegister();
+            } else {
+                sessionStorage.removeItem('eod_owner_verified');
+                sessionStorage.removeItem('eod_owner_name');
+                syncOwnerModeLayout();
+            }
+            return;
         }
-        if (event) event.preventDefault();
         if (typeof window.openOwnerUnlockModal === 'function') {
-            window.openOwnerUnlockModal(() => {
-                syncAnalyticsLockState();
-                window.location.href = '/admin/nail-techs';
-            });
-        } else {
-            openEodRegisterModal();
-        }
-        return false;
-    }
-
-    function unlockAnalyticsWithOwnerGate() {
-        if (typeof window.openOwnerUnlockModal === 'function') {
-            window.openOwnerUnlockModal(() => syncAnalyticsLockState());
-        } else {
-            openEodRegisterModal();
+            window.openOwnerUnlockModal(() => syncOwnerModeLayout());
+        } else if (typeof window.openEodRegisterModal === 'function') {
+            window.openEodRegisterModal();
         }
     }
 
-    window.addEventListener('owner-unlocked', syncAnalyticsLockState);
-    window.addEventListener('owner-locked', syncAnalyticsLockState);
+    window.addEventListener('owner-unlocked', syncOwnerModeLayout);
+    window.addEventListener('owner-locked', syncOwnerModeLayout);
+    window.addEventListener('sqlite-mode-detected', syncOwnerModeLayout);
 
     document.addEventListener('DOMContentLoaded', () => {
         initializeTenantContext();
         loadBookingCutoffRules();
-        syncAnalyticsLockState();
+        syncOwnerModeLayout();
     });
 </script>
 </body>
